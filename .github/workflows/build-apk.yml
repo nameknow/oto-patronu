@@ -11,6 +11,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -18,6 +22,7 @@ jobs:
   build:
     name: Build & Test Debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -29,7 +34,18 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Cache Android SDK 37.1 & Build-Tools 37.0.0
+        id: android-sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ [invalid URL]_HOME }}/platforms/android-37.1
+            ${{ [invalid URL]_HOME }}/build-tools/37.0.0
+            ${{ [invalid URL]_HOME }}/licenses
+          key: android-sdk-37.1-bt-37.0.0-${{ runner.os }}
+
       - name: Ensure Android SDK 37.1 platform
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0"
@@ -41,7 +57,7 @@ jobs:
           validate-wrappers: false
 
       - name: Run unit tests and assemble Debug APK
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+        run: gradle testDebugUnitTest assembleDebug --parallel --build-cache --no-daemon
 
       - name: Stage APK artifact
         run: |
@@ -69,6 +85,6 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.release_meta.outputs.tag }}
-          name: "Oto Patronu APK (#${{ github.run_number }})"
+          name: "Oto Patronu APK (#${{ [invalid URL]_number }})"
           body: "Otomatik derlenen %100 cevrimdisi, reklamsiz Oto Patronu Debug APK."
           files: dist/oto-patronu-debug.apk
