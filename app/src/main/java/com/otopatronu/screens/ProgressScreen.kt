@@ -172,7 +172,7 @@ fun ProgressScreen(
                     onTakeLoan = onTakeLoan,
                     onHireAdvisor = onHireAdvisor,
                     onOpenBranch = onOpenBranch,
-                    onBuyFleet = onBuyFleet,
+                    onBuyFleetUnit = onBuyFleet,
                     onRestoreSnapshot = onRestoreSnapshot,
                     onResetCareer = onResetCareer
                 )
