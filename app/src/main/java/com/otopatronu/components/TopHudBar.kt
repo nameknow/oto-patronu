@@ -12,22 +12,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,121 +35,145 @@ import com.otopatronu.theme.tnumStyle
 @Composable
 fun TopHudBar(
     save: GameSaveState,
-    banner: String?,
+    statusBanner: String?,
     onDismissBanner: () -> Unit,
-    modifier: Modifier = Modifier
+    onEndDay: (() -> Unit)? = null
 ) {
-    val capText = if (save.tier.capacity == Int.MAX_VALUE) {
-        "${save.inventory.size}/∞"
-    } else {
-        "${save.inventory.size}/${save.tier.capacity}"
-    }
-    val cashColor = if (save.cash < 0L) OtoColors.Crimson else OtoColors.Gold
+    val cashColor = if (save.cash < 0L) OtoColors.Crimson else OtoColors.TextPrimary
+    val repScore = (save.reputation * 20).toInt()
 
-    Column(modifier = modifier.fillMaxWidth().background(OtoColors.Surface)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(OtoColors.Asphalt)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            HudPill(
-                icon = Icons.Outlined.AccountBalanceWallet,
-                value = MoneyFormat.tlCompact(save.cash),
-                tint = cashColor,
-                modifier = Modifier.weight(1.35f)
-            )
-            HudPill(
-                icon = Icons.Outlined.Star,
-                value = MoneyFormat.reputation(save.reputation),
-                tint = OtoColors.Amber,
-                modifier = Modifier.weight(0.85f)
-            )
-            HudPill(
-                icon = Icons.Outlined.CalendarToday,
-                value = "G${save.day} ${save.season.label.take(3)}",
-                tint = OtoColors.Cyan,
-                modifier = Modifier.weight(1.05f)
-            )
-            HudPill(
-                icon = Icons.Outlined.DirectionsCar,
-                value = capText,
-                tint = if (save.inventory.size >= save.tier.capacity) OtoColors.Crimson else OtoColors.Emerald,
-                modifier = Modifier.weight(0.85f)
-            )
-        }
-        HorizontalDivider(thickness = 1.dp, color = OtoColors.Border)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Cash pill with green TL coin
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(OtoColors.Emerald),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "₺",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = OtoColors.Asphalt,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp
+                            )
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = MoneyFormat.tl(save.cash),
+                        style = tnumStyle(
+                            MaterialTheme.typography.titleMedium.copy(
+                                color = cashColor,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp
+                            )
+                        ),
+                        maxLines = 1
+                    )
+                }
 
-        if (!banner.isNullOrBlank()) {
+                // Reputation badge with purple circle
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(OtoColors.Purple),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Outlined.Star,
+                            contentDescription = "İtibar",
+                            tint = OtoColors.TextPrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "$repScore",
+                        style = tnumStyle(
+                            MaterialTheme.typography.titleMedium.copy(
+                                color = OtoColors.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        )
+                    )
+                }
+            }
+
+            // Right yellow day pill (replaces paywall kontor button)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(OtoColors.Gold)
+                    .then(if (onEndDay != null) Modifier.clickable { onEndDay() } else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.NightsStay,
+                    contentDescription = "Günü Bitir",
+                    tint = OtoColors.Asphalt,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "Gün ${save.day}",
+                    style = tnumStyle(
+                        MaterialTheme.typography.labelLarge.copy(
+                            color = OtoColors.Asphalt,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                    )
+                )
+            }
+        }
+
+        if (!statusBanner.isNullOrBlank()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(OtoColors.GoldDim.copy(alpha = 0.7f))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(OtoColors.Elevated)
+                    .border(1.dp, OtoColors.Gold.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                    .clickable { onDismissBanner() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 3.dp, height = 16.dp)
-                        .background(OtoColors.Gold, RoundedCornerShape(2.dp))
-                )
-                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = banner,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = OtoColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
+                    text = statusBanner,
+                    style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextPrimary),
                     modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(8.dp))
                 Icon(
-                    imageVector = Icons.Outlined.Close,
+                    Icons.Outlined.Close,
                     contentDescription = "Kapat",
-                    tint = OtoColors.Gold,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable { onDismissBanner() }
+                    tint = OtoColors.TextMuted,
+                    modifier = Modifier.size(15.dp)
                 )
             }
-            HorizontalDivider(thickness = 1.dp, color = OtoColors.Gold.copy(alpha = 0.35f))
         }
-    }
-}
-
-@Composable
-private fun HudPill(
-    icon: ImageVector,
-    value: String,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .background(OtoColors.Asphalt, RoundedCornerShape(10.dp))
-            .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 7.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = value,
-            style = tnumStyle(
-                MaterialTheme.typography.labelMedium.copy(
-                    color = tint,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            ),
-            maxLines = 1
-        )
     }
 }

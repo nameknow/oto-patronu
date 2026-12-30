@@ -33,11 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.otopatronu.components.CarSilhouetteCanvas
 import com.otopatronu.components.InspectionDiagram
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.components.StatusTag
@@ -45,6 +43,7 @@ import com.otopatronu.components.TurkishPlateBadge
 import com.otopatronu.components.conditionColor
 import com.otopatronu.data.CarCatalog
 import com.otopatronu.data.CarInstance
+import com.otopatronu.data.CarPhotoBox
 import com.otopatronu.data.DialogueBank
 import com.otopatronu.data.PartZone
 import com.otopatronu.theme.OtoColors
@@ -60,7 +59,8 @@ fun InspectionScreen(
     onBack: () -> Unit,
     onRunInspection: () -> Unit,
     onStartNegotiation: (() -> Unit)? = null,
-    onBuyInstant: (() -> Unit)? = null
+    onBuyInstant: (() -> Unit)? = null,
+    ownedEquipment: Set<String> = emptySet()
 ) {
     val shownParts = if (car.inspected) car.actualParts else car.disclosedParts
     val shownKm = if (car.inspected) car.actualKm else car.disclosedKm
@@ -94,21 +94,15 @@ fun InspectionScreen(
             }
         }
 
-        // Studio Showcase Header with Plate & City
+        // Real 3/4 Studio Car Photo Header with Plate & City
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(136.dp)
+                .height(176.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Brush.verticalGradient(listOf(OtoColors.Elevated, OtoColors.Surface)))
                 .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
         ) {
-            CarSilhouetteCanvas(
-                segment = car.segment,
-                paintColorHex = car.colorHex,
-                hasSportPackage = car.hasSportPackage,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp)
-            )
+            CarPhotoBox(car = car, modifier = Modifier.fillMaxSize())
             TurkishPlateBadge(
                 plate = CarCatalog.plateForUid(car.uid),
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
@@ -117,10 +111,17 @@ fun InspectionScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(10.dp)
-                    .background(OtoColors.Asphalt.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                    .background(OtoColors.Asphalt.copy(alpha = 0.82f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
-                Text(CarCatalog.cityForUid(car.uid), style = MaterialTheme.typography.labelSmall.copy(color = OtoColors.TextSecondary))
+                Text(CarCatalog.cityForUid(car.uid), style = MaterialTheme.typography.labelSmall.copy(color = OtoColors.TextPrimary))
+            }
+        }
+
+        if (ownedEquipment.contains("boya_olcer") || ownedEquipment.contains("obd_cihazi")) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (ownedEquipment.contains("boya_olcer")) StatusTag("Boya Ölçer Aktif", OtoColors.Gold)
+                if (ownedEquipment.contains("obd_cihazi")) StatusTag("OBD Cihazı Bağlı", OtoColors.Cyan)
             }
         }
 
@@ -180,7 +181,6 @@ fun InspectionScreen(
 
         InspectionDiagram(parts = shownParts, inspected = car.inspected)
 
-        // Core telemetry table
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -199,7 +199,6 @@ fun InspectionScreen(
             }
         }
 
-        // 8-zone detailed breakdown with realistic micron readings
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -238,54 +237,43 @@ fun InspectionScreen(
         }
 
         if (!car.inspected && car.canInspect) {
-            OutlinedButton(
+            Button(
                 onClick = onRunInspection,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Cyan))
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Cyan, contentColor = OtoColors.Asphalt),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Text(
-                    text = "Tam Ekspertiz & OBD Tarama (${MoneyFormat.tl(car.inspectionFee)})",
-                    style = tnumStyle(MaterialTheme.typography.labelLarge.copy(color = OtoColors.Cyan, fontWeight = FontWeight.Bold))
-                )
+                Text("Ekspertiz Yaptır (${MoneyFormat.tl(car.inspectionFee)})", fontWeight = FontWeight.Bold)
             }
         }
 
-        if (isListing) {
+        if (isListing && onStartNegotiation != null && onBuyInstant != null) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (car.canInspect && onStartNegotiation != null) {
-                    Button(
-                        onClick = onStartNegotiation,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
-                    ) {
-                        Text("Ara & Pazarlık Yap", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                    }
+                OutlinedButton(
+                    onClick = onBuyInstant,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(brush = SolidColor(OtoColors.Border)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Peşin Al", color = OtoColors.TextPrimary)
                 }
-                if (onBuyInstant != null) {
-                    Button(
-                        onClick = onBuyInstant,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (car.canInspect) OtoColors.Elevated else OtoColors.Crimson,
-                            contentColor = OtoColors.TextPrimary
-                        )
-                    ) {
-                        Text("Hemen Al", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                    }
+                Button(
+                    onClick = onStartNegotiation,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Pazarlığa Otur", fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
 private fun TelemetryRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium.copy(color = OtoColors.TextSecondary))
-        Text(value, style = tnumStyle(MaterialTheme.typography.titleSmall.copy(color = OtoColors.TextPrimary)))
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = tnumStyle(MaterialTheme.typography.titleSmall))
     }
 }

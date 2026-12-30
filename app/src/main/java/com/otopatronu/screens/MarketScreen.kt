@@ -21,228 +21,277 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.otopatronu.components.CarCard
-import com.otopatronu.data.AcquisitionChannel
+import com.otopatronu.components.SariSiteListingCard
 import com.otopatronu.data.GameSaveState
 import com.otopatronu.data.MarketChannelTab
 import com.otopatronu.data.VehicleSegment
 import com.otopatronu.data.VipOrder
 import com.otopatronu.theme.OtoColors
 
-private enum class MarketSort(val label: String) {
-    DEFAULT("Önerilen"),
-    PRICE_ASC("Ucuz → Pahalı"),
-    YEAR_DESC("En Yeni"),
-    KM_ASC("En Düşük KM")
-}
-
 @Composable
 fun MarketScreen(
     save: GameSaveState,
     selectedChannel: MarketChannelTab,
+    favorites: Set<String>,
+    onToggleFavorite: (String) -> Unit,
     onSelectChannel: (MarketChannelTab) -> Unit,
-    onOpenListing: (String) -> Unit,
+    onScanMarket: () -> Unit,
+    onInspectListing: (String) -> Unit,
     onBuyInstant: (String) -> Unit,
     onNegotiateListing: (String) -> Unit,
     onStartAuction: () -> Unit,
-    onFulfillVip: (VipOrder, String) -> Unit
+    onFulfillVip: (VipOrder, String) -> Unit,
+    onOpenSellSheet: (String) -> Unit
 ) {
-    var selectedSegment by remember { mutableStateOf<VehicleSegment?>(null) }
-    var sortMode by remember { mutableStateOf(MarketSort.DEFAULT) }
+    var topSegment by remember { mutableIntStateOf(0) } // 0: Ilanlar, 1: Ilanlarim, 2: VIP
+    var activeFilter by remember { mutableStateOf("TUMU") } // TUMU, TAKIP, UST
+    var sortAscending by remember { mutableStateOf(true) }
+
+    val filteredListings = remember(save.listings, activeFilter, sortAscending, favorites) {
+        val base = when (activeFilter) {
+            "TAKIP" -> save.listings.filter { favorites.contains(it.id) }
+            "UST" -> save.listings.filter { it.car.segment in setOf(VehicleSegment.SUV, VehicleSegment.SPOR_LUKS) }
+            else -> save.listings
+        }
+        if (sortAscending) base.sortedBy { it.askingPrice } else base.sortedByDescending { it.askingPrice }
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt)) {
-        // Channel selector bar (Sarı Site style header)
+        // Iconic Yellow sarisite.com Header Banner
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(OtoColors.Gold)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "sarısite.com",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        color = OtoColors.Asphalt,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 22.sp
+                    )
+                )
+                Text(
+                    text = "memleketin yarısı burada",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = OtoColors.Asphalt.copy(alpha = 0.78f),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    ),
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White)
+                        .clickable { onScanMarket() }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Outlined.Radar, contentDescription = null, tint = OtoColors.Asphalt, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Piyasayı Tara",
+                        style = MaterialTheme.typography.labelLarge.copy(color = OtoColors.Asphalt, fontWeight = FontWeight.Bold)
+                    )
+                }
+                Text(
+                    text = "Ücretsiz · ${save.listings.size} aktif ilan",
+                    style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Asphalt.copy(alpha = 0.75f))
+                )
+            }
+        }
+
+        // 3-Way Segmented Control (Ilanlar | Ilanlarim | VIP)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(24.dp))
                 .background(OtoColors.Surface)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(3.dp)
         ) {
-            MarketChannelTab.entries.forEach { tab ->
-                val active = tab == selectedChannel
+            listOf("İlanlar", "İlanlarım", "VIP Sipariş").forEachIndexed { idx, label ->
+                val selected = topSegment == idx
                 Box(
                     modifier = Modifier
-                        .background(if (active) OtoColors.Gold else OtoColors.Elevated, RoundedCornerShape(10.dp))
-                        .border(1.dp, if (active) OtoColors.Gold else OtoColors.Border, RoundedCornerShape(10.dp))
-                        .clickable { onSelectChannel(tab) }
-                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (selected) OtoColors.CardHighlight else Color.Transparent)
+                        .clickable { topSegment = idx }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = tab.label,
+                        text = label,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            color = if (active) OtoColors.Asphalt else OtoColors.TextSecondary,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                            color = if (selected) OtoColors.TextPrimary else OtoColors.TextMuted,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
                     )
                 }
             }
         }
 
-        when (selectedChannel) {
-            MarketChannelTab.IHALE -> AuctionEntryPane(save = save, onStartAuction = onStartAuction)
-            MarketChannelTab.VIP -> VipOrdersPane(save = save, onFulfillVip = onFulfillVip)
-            else -> {
-                val targetChannel = when (selectedChannel) {
-                    MarketChannelTab.OTO_PAZARI -> AcquisitionChannel.OTO_PAZARI
-                    MarketChannelTab.ICRA_BANKA -> AcquisitionChannel.ICRA_BANKA
-                    MarketChannelTab.ACIL_NAKIT -> AcquisitionChannel.ACIL_NAKIT
-                    MarketChannelTab.IHALE, MarketChannelTab.VIP -> AcquisitionChannel.OTO_PAZARI
-                }
-
-                // Segment filter & sort strip
+        when (topSegment) {
+            0 -> {
+                // Filter Chips Row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .background(OtoColors.CyanDim, RoundedCornerShape(8.dp))
-                            .border(1.dp, OtoColors.Cyan.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                            .clickable {
-                                val entries = MarketSort.entries
-                                sortMode = entries[(sortMode.ordinal + 1) % entries.size]
-                            }
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Outlined.SwapVert, contentDescription = null, tint = OtoColors.Cyan, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(sortMode.label, style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Cyan))
-                    }
-
-                    FilterPill("Tümü", selectedSegment == null) { selectedSegment = null }
-                    VehicleSegment.entries.forEach { seg ->
-                        FilterPill(seg.shortLabel, selectedSegment == seg) {
-                            selectedSegment = if (selectedSegment == seg) null else seg
-                        }
-                    }
+                    FilterPill("Tümü", activeFilter == "TUMU", null) { activeFilter = "TUMU" }
+                    FilterPill("Takiptekiler", activeFilter == "TAKIP", Icons.Outlined.StarBorder) { activeFilter = "TAKIP" }
+                    FilterPill("Üst Segment", activeFilter == "UST", Icons.Outlined.AutoAwesome) { activeFilter = "UST" }
+                    FilterPill(
+                        text = if (sortAscending) "Ucuzdan Pahalıya" else "Pahalıdan Ucuza",
+                        selected = false,
+                        icon = Icons.Outlined.SwapVert
+                    ) { sortAscending = !sortAscending }
                 }
 
-                val baseList = save.listings.filter {
-                    it.car.channel == targetChannel && (selectedSegment == null || it.car.segment == selectedSegment)
-                }
-                val filtered = when (sortMode) {
-                    MarketSort.DEFAULT -> baseList
-                    MarketSort.PRICE_ASC -> baseList.sortedBy { it.askingPrice }
-                    MarketSort.YEAR_DESC -> baseList.sortedByDescending { it.car.year }
-                    MarketSort.KM_ASC -> baseList.sortedBy { it.car.disclosedKm }
-                }
+                Spacer(Modifier.height(6.dp))
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (filtered.isEmpty()) {
+                    if (filteredListings.isEmpty()) {
                         item {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(OtoColors.Surface, RoundedCornerShape(14.dp))
-                                    .border(1.dp, OtoColors.Border, RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(OtoColors.Surface)
+                                    .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
                                     .padding(24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Bu filtrede bugün ilan yok. Filtreyi temizle veya yeni güne geç.",
+                                    text = "Bu filtrede ilan yok. 'Piyasayı Tara' ile yeni güne geçebilirsin.",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
-                    }
-                    items(filtered, key = { it.id }) { listing ->
-                        val badge = when (targetChannel) {
-                            AcquisitionChannel.ICRA_BANKA -> "Riskli · İcra"
-                            AcquisitionChannel.ACIL_NAKIT -> "Acil Fırsat"
-                            else -> listing.archetype.label
+                    } else {
+                        items(filteredListings, key = { it.id }) { listing ->
+                            SariSiteListingCard(
+                                listing = listing,
+                                currentDay = save.day,
+                                isFavorite = favorites.contains(listing.id),
+                                onToggleFavorite = { onToggleFavorite(listing.id) },
+                                onOpenDetail = { onInspectListing(listing.id) },
+                                onCallSeller = { onNegotiateListing(listing.id) }
+                            )
                         }
-                        val badgeColor = when (targetChannel) {
-                            AcquisitionChannel.ICRA_BANKA -> OtoColors.Crimson
-                            AcquisitionChannel.ACIL_NAKIT -> OtoColors.Amber
-                            else -> OtoColors.Cyan
-                        }
-                        CarCard(
-                            car = listing.car,
-                            priceLabel = "İlan Fiyatı",
-                            priceValue = listing.askingPrice,
-                            badgeText = badge,
-                            badgeColor = badgeColor,
-                            subtitleNote = "${listing.sellerName}: \"${listing.note}\"",
-                            onClick = { onOpenListing(listing.id) },
-                            actions = {
-                                OutlinedButton(
-                                    onClick = { onOpenListing(listing.id) },
-                                    modifier = Modifier.weight(1f).height(38.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 6.dp),
-                                    border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Border))
-                                ) {
-                                    Text("Ekspertiz & İncele", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextPrimary))
-                                }
-                                if (targetChannel == AcquisitionChannel.ICRA_BANKA) {
-                                    Button(
-                                        onClick = { onBuyInstant(listing.id) },
-                                        modifier = Modifier.weight(1f).height(38.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Crimson, contentColor = OtoColors.TextPrimary)
-                                    ) {
-                                        Text("Kapalı Al", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                                    }
-                                } else {
-                                    Button(
-                                        onClick = { onNegotiateListing(listing.id) },
-                                        modifier = Modifier.weight(1f).height(38.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
-                                    ) {
-                                        Text("Ara & Pazarlık", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Asphalt, fontWeight = FontWeight.Bold))
-                                    }
-                                }
-                            }
-                        )
                     }
                 }
+            }
+
+            1 -> {
+                val myListed = save.inventory.filter { it.isListedForSale }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (myListed.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(OtoColors.Surface)
+                                    .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Aktif satış ilanın yok. Garaj sekmesinden araçlarını ilana çıkarabilirsin.", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    } else {
+                        items(myListed, key = { it.uid }) { car ->
+                            val offers = save.buyerOffers.count { it.carUid == car.uid }
+                            CarCard(
+                                car = car,
+                                priceLabel = "İlan Fiyatın",
+                                priceValue = car.listingPrice,
+                                badgeText = if (offers > 0) "$offers Teklif" else "İlanda",
+                                badgeColor = if (offers > 0) OtoColors.Emerald else OtoColors.Gold,
+                                onClick = { onOpenSellSheet(car.uid) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                VipOrdersPane(save = save, onFulfillVip = onFulfillVip)
             }
         }
     }
 }
 
 @Composable
-private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
+private fun FilterPill(
+    text: String,
+    selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    onClick: () -> Unit
+) {
+    Row(
         modifier = Modifier
-            .background(if (selected) OtoColors.GoldDim else OtoColors.Surface, RoundedCornerShape(8.dp))
-            .border(1.dp, if (selected) OtoColors.Gold else OtoColors.Border, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) OtoColors.Gold else OtoColors.Surface)
+            .border(1.dp, if (selected) OtoColors.Gold else OtoColors.Border, RoundedCornerShape(20.dp))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) OtoColors.Asphalt else OtoColors.TextPrimary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
         Text(
-            text = label,
+            text = text,
             style = MaterialTheme.typography.labelMedium.copy(
-                color = if (selected) OtoColors.Gold else OtoColors.TextSecondary
+                color = if (selected) OtoColors.Asphalt else OtoColors.TextPrimary,
+                fontWeight = FontWeight.Bold
             )
         )
     }

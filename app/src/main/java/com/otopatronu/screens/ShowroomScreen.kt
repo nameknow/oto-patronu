@@ -2,7 +2,9 @@ package com.otopatronu.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,212 +16,275 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.LocalOffer
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material.icons.outlined.Sell
-import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.otopatronu.components.CarCard
+import androidx.compose.ui.unit.sp
+import com.otopatronu.components.MentorToast
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.components.ShowroomStageBanner
 import com.otopatronu.data.GameSaveState
 import com.otopatronu.engine.CareerProgression
-import com.otopatronu.engine.EconomyEngine
 import com.otopatronu.theme.OtoColors
+import com.otopatronu.theme.tnumStyle
+import kotlin.math.roundToInt
 
 @Composable
 fun ShowroomScreen(
     save: GameSaveState,
     onEndDay: () -> Unit,
-    onGoToMarket: () -> Unit,
-    onOpenInspect: (String) -> Unit,
-    onOpenWorkshop: (String) -> Unit,
-    onOpenSellSheet: (String) -> Unit
+    onGoMarket: () -> Unit,
+    onGoGarage: () -> Unit,
+    onGoProgress: () -> Unit,
+    onGoShop: () -> Unit
 ) {
-    val dailyCost = CareerProgression.dailyFixedExpenses(save)
-    val dailyPassive = CareerProgression.dailyPassiveIncome(save)
-    val dailyNet = dailyPassive - dailyCost
+    val listedCount = save.inventory.count { it.isListedForSale }
+    val readyCount = save.inventory.count { !it.isListedForSale && it.inspected }
+    val inProgressCount = save.inventory.count { !it.isListedForSale && !it.inspected }
+    val offerCount = save.buyerOffers.size
+    val nextTier = CareerProgression.nextTier(save.tier)
+    val levelProgress = if (nextTier == null) 1f else {
+        (save.totalSalesCount.toFloat() / nextTier.requiredSales.coerceAtLeast(1)).coerceIn(0.08f, 1f)
+    }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            ShowroomStageBanner(
-                save = save,
-                dailyNet = dailyNet,
-                onEndDay = onEndDay
-            )
-        }
-
-        if (save.pendingDisputes.isNotEmpty() || save.activeEvent != null) {
+    Box(modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(OtoColors.Surface, RoundedCornerShape(14.dp))
-                        .border(1.dp, OtoColors.Border, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (save.pendingDisputes.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Outlined.WarningAmber,
-                                contentDescription = null,
-                                tint = OtoColors.Crimson,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Bekleyen ${save.pendingDisputes.size} tüketici uyuşmazlığı dosyası var.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.Crimson, fontWeight = FontWeight.SemiBold)
-                            )
-                        }
-                    }
-                    save.activeEvent?.let { ev ->
-                        Row(verticalAlignment = Alignment.Top) {
-                            Icon(
-                                Icons.Outlined.Newspaper,
-                                contentDescription = null,
-                                tint = OtoColors.Gold,
-                                modifier = Modifier.size(16.dp).padding(top = 2.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text("OTO POSTASI · ${ev.title}", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Gold))
-                                Spacer(Modifier.height(2.dp))
-                                Text(ev.summary, style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (save.inventory.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(OtoColors.Surface, RoundedCornerShape(16.dp))
-                        .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
-                        .padding(26.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        Icons.Outlined.Storefront,
-                        contentDescription = null,
-                        tint = OtoColors.Gold,
-                        modifier = Modifier.size(42.dp)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Galerin Henüz Boş", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Sarı Site ilanlarını tara, satıcıyı sorgula, ekspertizle yalanı yakala ve ilk kârlı aracını galeriye çek.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = onGoToMarket,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
-                    ) {
-                        Text("Fırsatları Keşfet", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                    }
-                }
-            }
-        } else {
-            items(save.inventory, key = { it.uid }) { car ->
-                val fair = EconomyEngine.calculateFairMarketValue(car, save.season, save.activeEvent, !car.inspected)
-                val offerCount = save.buyerOffers.count { it.carUid == car.uid }
-                val badgeText = when {
-                    car.isConsignment -> "Konsinye"
-                    offerCount > 0 -> "$offerCount Alıcı Teklifi"
-                    car.isListedForSale -> "İlanda"
-                    else -> "Showroomda"
-                }
-                val badgeColor = when {
-                    offerCount > 0 -> OtoColors.Emerald
-                    car.isConsignment -> OtoColors.Amber
-                    car.isListedForSale -> OtoColors.Gold
-                    else -> OtoColors.Cyan
-                }
-                val note = if (car.isConsignment) {
-                    "Emanet satış komisyonu: ${MoneyFormat.tl(car.consignmentCommission)}"
-                } else {
-                    "Alış: ${MoneyFormat.tl(car.purchasePrice)} · Temizlik %${car.cleaningLevel} · Mekanik %${car.mechanicalLevel}"
-                }
-
-                CarCard(
-                    car = car,
-                    priceLabel = if (car.isListedForSale) "İlan Fiyatı" else "Tahmini Değer",
-                    priceValue = if (car.isListedForSale && car.listingPrice > 0L) car.listingPrice else fair,
-                    badgeText = badgeText,
-                    badgeColor = badgeColor,
-                    subtitleNote = note,
-                    onClick = { onOpenInspect(car.uid) },
-                    actions = {
-                        OutlinedButton(
-                            onClick = { onOpenInspect(car.uid) },
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp),
-                            border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Border))
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(14.dp), tint = OtoColors.TextPrimary)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Rapor", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextPrimary))
-                        }
-                        OutlinedButton(
-                            onClick = { onOpenWorkshop(car.uid) },
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp),
-                            border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Border))
-                        ) {
-                            Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(14.dp), tint = OtoColors.TextPrimary)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Sanayi", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextPrimary))
-                        }
-                        Button(
-                            onClick = { onOpenSellSheet(car.uid) },
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (offerCount > 0) OtoColors.Emerald else OtoColors.Gold,
-                                contentColor = OtoColors.Asphalt
-                            )
-                        ) {
-                            Icon(Icons.Outlined.Sell, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (offerCount > 0) "Teklifler" else "Sat",
-                                style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Asphalt, fontWeight = FontWeight.Bold)
-                            )
-                        }
-                    }
+                ShowroomStageBanner(
+                    tier = save.tier,
+                    galleryName = save.galleryName,
+                    carCount = save.inventory.size,
+                    season = save.season
                 )
             }
+
+            // Gallery Identity + Rating + Level Card
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(OtoColors.Surface)
+                        .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
+                        .clickable { onGoProgress() }
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = save.galleryName,
+                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val filledStars = save.reputation.roundToInt().coerceIn(1, 5)
+                            for (i in 1..5) {
+                                Icon(
+                                    imageVector = if (i <= filledStars) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = null,
+                                    tint = OtoColors.Gold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = String.format("%.1f", save.reputation),
+                                style = tnumStyle(MaterialTheme.typography.bodyMedium.copy(color = OtoColors.TextSecondary, fontWeight = FontWeight.SemiBold))
+                            )
+                        }
+                    }
+
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Seviye", style = MaterialTheme.typography.labelSmall.copy(color = OtoColors.TextMuted))
+                        Text(
+                            text = "${save.tier.level}",
+                            style = tnumStyle(MaterialTheme.typography.headlineMedium.copy(color = OtoColors.Gold, fontSize = 22.sp))
+                        )
+                        LinearProgressIndicator(
+                            progress = { levelProgress },
+                            modifier = Modifier.width(64.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                            color = OtoColors.Gold,
+                            trackColor = OtoColors.Elevated
+                        )
+                    }
+                }
+            }
+
+            // 4-Column Lot Status Card (Yolda / Islemde / Hazir / Satista)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(OtoColors.Surface)
+                        .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
+                        .clickable { onGoGarage() }
+                        .padding(vertical = 14.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    LotStatColumn(Icons.Outlined.LocalShipping, "$offerCount", "Teklif")
+                    LotStatColumn(Icons.Outlined.Build, "$inProgressCount", "İşlemde")
+                    LotStatColumn(Icons.Outlined.CheckCircle, "$readyCount", "Hazır")
+                    LotStatColumn(Icons.Outlined.LocalOffer, "$listedCount", "Satışta")
+                }
+            }
+
+            // Sanayi Bankasi Card
+            item {
+                HubActionCard(
+                    icon = Icons.Outlined.AccountBalance,
+                    iconTint = OtoColors.Cyan,
+                    title = "Sanayi Bankası",
+                    subtitle = if (save.loans.isEmpty()) "Doğru fırsat için sermaye - bedeli var." else "${save.loans.size} aktif kredi · Günlük kira ${MoneyFormat.tlCompact(save.tier.dailyRent)}",
+                    trailingText = "${save.ethicsScore}",
+                    onClick = onGoProgress
+                )
+            }
+
+            // Gunun Isleri Card
+            item {
+                val dailyDone = (if (save.inventory.isNotEmpty()) 1 else 0) + (if (save.totalSalesCount > 0) 1 else 0)
+                HubActionCard(
+                    icon = Icons.Outlined.CheckCircle,
+                    iconTint = OtoColors.Emerald,
+                    title = "Günün İşleri",
+                    subtitle = "$dailyDone/2 tamamlandı · Yeni gün için günü bitir",
+                    trailingText = "Gün ${save.day}",
+                    onClick = onEndDay
+                )
+            }
+
+            // Oto Postasi Card
+            item {
+                val headline = save.activeEvent?.title ?: "PİYASA HAREKETLİ: İKİNCİ ELDE FIRSATLAR"
+                val summary = save.activeEvent?.summary ?: (save.newsFeed.firstOrNull() ?: "SarıSite'de yeni acil ilanlar düşüyor; ekspertiz yapmadan imza atma.")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(OtoColors.Surface)
+                        .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
+                        .clickable { onGoMarket() }
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Icon(Icons.Outlined.Newspaper, contentDescription = null, tint = OtoColors.TextSecondary, modifier = Modifier.size(18.dp))
+                            Text("Oto Postası", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = OtoColors.TextMuted, modifier = Modifier.size(18.dp))
+                    }
+                    Text(
+                        text = headline.uppercase(),
+                        style = MaterialTheme.typography.labelLarge.copy(color = OtoColors.Gold, fontWeight = FontWeight.ExtraBold)
+                    )
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = OtoColors.TextSecondary),
+                        maxLines = 2
+                    )
+                }
+            }
+        }
+
+        // Floating Necmi Usta Mentor Toast
+        val mentorTip = when {
+            save.inventory.isEmpty() -> "Hoş geldin reis! SarıSite'de kelepir ilanlar var. Git bir bak."
+            save.buyerOffers.isNotEmpty() -> "Garajdaki aracına ${save.buyerOffers.size} yeni teklif var! Pazarlığa otur."
+            save.inventory.any { !it.isListedForSale } -> "Garajda ilana çıkmamış araç var. Ekspertiz yaptırıp satışa koy."
+            else -> "Ekipman Mağazası'ndan boya ölçer al, gizli kusurları yakala."
+        }
+        val mentorAction = when {
+            save.inventory.isEmpty() -> onGoMarket
+            save.buyerOffers.isNotEmpty() || save.inventory.any { !it.isListedForSale } -> onGoGarage
+            else -> onGoShop
+        }
+        MentorToast(
+            message = mentorTip,
+            actionLabel = "Götür",
+            onAction = mentorAction,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun LotStatColumn(icon: ImageVector, value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon, contentDescription = label, tint = OtoColors.TextMuted, modifier = Modifier.size(20.dp))
+        Text(
+            text = value,
+            style = tnumStyle(MaterialTheme.typography.titleMedium.copy(color = OtoColors.TextPrimary, fontWeight = FontWeight.ExtraBold))
+        )
+        Text(text = label, style = MaterialTheme.typography.labelSmall.copy(color = OtoColors.TextMuted))
+    }
+}
+
+@Composable
+private fun HubActionCard(
+    icon: ImageVector,
+    iconTint: androidx.compose.ui.graphics.Color,
+    title: String,
+    subtitle: String,
+    trailingText: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(OtoColors.Surface)
+            .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = title, tint = iconTint, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary), maxLines = 1)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = trailingText,
+                style = tnumStyle(MaterialTheme.typography.titleSmall.copy(color = OtoColors.Gold, fontWeight = FontWeight.Bold))
+            )
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = OtoColors.TextMuted, modifier = Modifier.size(18.dp))
         }
     }
 }

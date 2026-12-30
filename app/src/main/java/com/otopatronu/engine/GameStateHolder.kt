@@ -49,7 +49,7 @@ class GameStateHolder(private val database: GameDatabase) {
     }
 
     fun startNewCareer(playerName: String, galleryName: String) =
-        persistAndApply(GameDayProcessor.createInitialState(playerName, galleryName, rng), true, "Kariyer başladı. İlk fırsatlar pazarda.")
+        persistAndApply(GameDayProcessor.createInitialState(playerName, galleryName, rng), true, "Kariyer başladı. İlk fırsatlar SarıSite'de.")
 
     fun selectTab(tab: NavTab) = _uiState.update {
         val defaultWorkshop = if (tab == NavTab.SANAYI && it.selectedWorkshopCarId == null) it.save.inventory.firstOrNull()?.uid else it.selectedWorkshopCarId
@@ -64,6 +64,17 @@ class GameStateHolder(private val database: GameDatabase) {
     fun openSellSheet(carUid: String) = _uiState.update { it.copy(sellingCarId = carUid) }
     fun closeSellSheet() = _uiState.update { it.copy(sellingCarId = null) }
     fun selectWorkshopCar(carUid: String) = _uiState.update { it.copy(selectedWorkshopCarId = carUid) }
+
+    fun spendCash(amount: Long, successBanner: String): Boolean {
+        val state = _uiState.value.save
+        if (amount <= 0L) return false
+        if (state.cash < amount) {
+            showBanner("Bu işlem için yeterli nakit yok.")
+            return false
+        }
+        persistAndApply(state.copy(cash = state.cash - amount), false, successBanner)
+        return true
+    }
 
     fun performInspectionOnListing(listingId: String) {
         val state = _uiState.value.save
@@ -145,7 +156,7 @@ class GameStateHolder(private val database: GameDatabase) {
         val car = listing.car.copy(purchasePrice = paidPrice, listingPrice = fair, acquiredDay = state.day)
         val banner = if (!car.inspected && car.hiddenFlaws.isNotEmpty()) {
             "Satın alındı! Dikkat: Ekspertizsiz araçta ${car.hiddenFlaws.size} gizli kusur riski var."
-        } else "${car.brand} ${car.model} galeriye eklendi."
+        } else "${car.brand} ${car.model} garaja eklendi."
         persistAndApply(state.copy(cash = state.cash - paidPrice, inventory = state.inventory + car, listings = state.listings.filterNot { it.id == listingId }), false, banner)
         _uiState.update { it.copy(inspectingListingId = null, selectedWorkshopCarId = it.selectedWorkshopCarId ?: car.uid) }
     }
@@ -179,7 +190,7 @@ class GameStateHolder(private val database: GameDatabase) {
         val updated = state.inventory.map {
             if (it.uid == carUid) it.copy(isListedForSale = true, listingPrice = price.coerceAtLeast(EconomyEngine.MIN_CAR_VALUE), hiddenFlawDisclosedOnSale = !hideFlaws) else it
         }
-        persistAndApply(state.copy(inventory = updated), false, "Araç ilana çıkarıldı.")
+        persistAndApply(state.copy(inventory = updated), false, "Araç SarıSite'de ilana çıkarıldı.")
     }
 
     fun fulfillVipOrder(order: VipOrder, carUid: String) {
@@ -199,14 +210,16 @@ class GameStateHolder(private val database: GameDatabase) {
         )
     }
 
-    fun applyWorkshopMod(carUid: String, mod: CarModType) {
+    fun applyWorkshopMod(carUid: String, mod: CarModType, extraDiscount: Double = 0.0) {
         val state = _uiState.value.save
         val car = state.inventory.firstOrNull { it.uid == carUid } ?: return
         val quote = EconomyEngine.calculateModQuote(car, mod, state.tier, state.season, state.activeEvent)
         if (!quote.available) return
-        if (state.cash < quote.cost) return showBanner("Sanayi işlemi için nakit yetersiz.")
+        val finalCost = ((quote.cost * (1.0 - extraDiscount.coerceIn(0.0, 0.25))) / 500.0).roundToLong() * 500L
+        if (state.cash < finalCost) return showBanner("Sanayi işlemi için nakit yetersiz.")
         val updatedCar = applyModMutation(car, mod)
-        persistAndApply(state.copy(cash = state.cash - quote.cost, inventory = state.inventory.map { if (it.uid == carUid) updatedCar else it }), false, "${mod.label} uygulandı.")
+        val note = if (extraDiscount > 0.0) "${mod.label} (%10 takım indirimiyle) uygulandı." else "${mod.label} uygulandı."
+        persistAndApply(state.copy(cash = state.cash - finalCost, inventory = state.inventory.map { if (it.uid == carUid) updatedCar else it }), false, note)
     }
 
     private fun applyModMutation(car: CarInstance, mod: CarModType): CarInstance = when (mod) {
@@ -250,7 +263,7 @@ class GameStateHolder(private val database: GameDatabase) {
     fun readAuctionBluff() = _uiState.update { it.copy(activeAuction = it.activeAuction?.let(AuctionEngine::readBluff)) }
     fun passAuction() = _uiState.update { it.copy(activeAuction = it.activeAuction?.let(AuctionEngine::passAuction)) }
     fun closeAuction() = _uiState.update { it.copy(activeAuction = null) }
-    fun endDay() = persistAndApply(GameDayProcessor.advanceDay(_uiState.value.save, rng), true, "Yeni gün başladı.")
+    fun endDay() = persistAndApply(GameDayProcessor.advanceDay(_uiState.value.save, rng), true, "Yeni gün başladı. Piyasa güncellendi.")
 
     fun upgradeTier() {
         val state = _uiState.value.save

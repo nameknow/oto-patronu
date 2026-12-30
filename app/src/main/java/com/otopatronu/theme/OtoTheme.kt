@@ -14,27 +14,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object OtoColors {
-    val Asphalt = Color(0xFF090C12)
-    val Surface = Color(0xFF121722)
-    val Elevated = Color(0xFF1A2232)
-    val CardHighlight = Color(0xFF212C40)
-    val Border = Color(0xFF283449)
-    val Gold = Color(0xFFF5C518)
-    val GoldDim = Color(0xFF3D3110)
+    // Warm charcoal Turkish dealership palette
+    val Asphalt = Color(0xFF12110E)
+    val Surface = Color(0xFF1D1B17)
+    val Elevated = Color(0xFF26231D)
+    val CardHighlight = Color(0xFF302C24)
+    val Border = Color(0xFF332E26)
+
+    // Iconic SariSite yellow & high-contrast action accents
+    val Gold = Color(0xFFFACC15)
+    val GoldDim = Color(0xFF3D3310)
     val Cyan = Color(0xFF38BDF8)
-    val CyanDim = Color(0xFF112A3A)
-    val Purple = Color(0xFFA855F7)
-    val PurpleDim = Color(0xFF2B1840)
+    val CyanDim = Color(0xFF142B3A)
+    val Purple = Color(0xFF8B5CF6)
+    val PurpleDim = Color(0xFF281C44)
     val Emerald = Color(0xFF22C55E)
-    val EmeraldDim = Color(0xFF102E1D)
+    val EmeraldDim = Color(0xFF122F1D)
     val Amber = Color(0xFFF59E0B)
-    val AmberDim = Color(0xFF38260E)
-    val Crimson = Color(0xFFF43F5E)
-    val CrimsonDim = Color(0xFF3B141E)
+    val AmberDim = Color(0xFF3A280E)
+    val Crimson = Color(0xFFDC2626)
+    val CrimsonDim = Color(0xFF3B1515)
     val PlateBlue = Color(0xFF1D4ED8)
-    val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFFA3B3C9)
-    val TextMuted = Color(0xFF6B7C95)
+
+    // Warm crisp typography colors
+    val TextPrimary = Color(0xFFF5F2EB)
+    val TextSecondary = Color(0xFFB5AEA0)
+    val TextMuted = Color(0xFF7A7365)
 }
 
 private val OtoDarkColorScheme = darkColorScheme(
@@ -42,7 +47,7 @@ private val OtoDarkColorScheme = darkColorScheme(
     onPrimary = OtoColors.Asphalt,
     secondary = OtoColors.Emerald,
     onSecondary = OtoColors.Asphalt,
-    tertiary = OtoColors.Cyan,
+    tertiary = OtoColors.Purple,
     background = OtoColors.Asphalt,
     onBackground = OtoColors.TextPrimary,
     surface = OtoColors.Surface,
