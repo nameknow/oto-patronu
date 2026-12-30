@@ -32,12 +32,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.otopatronu.components.CarSilhouetteCanvas
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.components.StatusTag
 import com.otopatronu.data.CarModType
+import com.otopatronu.data.CarPhotoBox
 import com.otopatronu.data.GameSaveState
 import com.otopatronu.engine.EconomyEngine
 import com.otopatronu.theme.OtoColors
@@ -120,12 +121,19 @@ fun WorkshopScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CarSilhouetteCanvas(
-                        segment = selectedCar.segment,
-                        paintColorHex = selectedCar.colorHex,
-                        hasSportPackage = selectedCar.hasSportPackage,
-                        modifier = Modifier.width(108.dp).height(56.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .width(116.dp)
+                            .height(82.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, OtoColors.Border, RoundedCornerShape(10.dp))
+                    ) {
+                        CarPhotoBox(
+                            car = selectedCar,
+                            showColorBadge = true,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("${selectedCar.year} ${selectedCar.brand} ${selectedCar.model}", style = MaterialTheme.typography.titleMedium)

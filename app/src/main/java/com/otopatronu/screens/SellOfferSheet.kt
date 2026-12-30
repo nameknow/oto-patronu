@@ -3,10 +3,12 @@ package com.otopatronu.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,12 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.data.BuyerOffer
 import com.otopatronu.data.CarInstance
+import com.otopatronu.data.CarPhotoBox
 import com.otopatronu.data.MarketEvent
 import com.otopatronu.data.Season
 import com.otopatronu.engine.EconomyEngine
@@ -78,11 +82,24 @@ fun SellOfferSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Text("${car.year} ${car.brand} ${car.model}", style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = "Piyasa değeri: ${MoneyFormat.tl(fair)}  ·  Alış: ${MoneyFormat.tl(car.purchasePrice)}",
-                style = tnumStyle(MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary))
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .width(92.dp)
+                        .height(66.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, OtoColors.Border, RoundedCornerShape(10.dp))
+                ) {
+                    CarPhotoBox(car = car, showColorBadge = true, modifier = Modifier.fillMaxSize())
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("${car.year} ${car.brand} ${car.model}", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "Piyasa değeri: ${MoneyFormat.tl(fair)}  ·  Alış: ${MoneyFormat.tl(car.purchasePrice)}",
+                        style = tnumStyle(MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary))
+                    )
+                }
+            }
 
             Spacer(Modifier.height(14.dp))
             Row(

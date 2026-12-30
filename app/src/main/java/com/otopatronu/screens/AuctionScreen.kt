@@ -3,6 +3,7 @@ package com.otopatronu.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,12 +28,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.otopatronu.components.CarSilhouetteCanvas
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.components.StatusTag
+import com.otopatronu.components.TurkishPlateBadge
+import com.otopatronu.data.CarCatalog
+import com.otopatronu.data.CarPhotoBox
 import com.otopatronu.engine.AuctionState
 import com.otopatronu.engine.AuctionStatus
 import com.otopatronu.theme.OtoColors
@@ -82,17 +86,23 @@ fun AuctionScreen(
             )
         }
 
-        CarSilhouetteCanvas(
-            segment = auction.car.segment,
-            paintColorHex = auction.car.colorHex,
-            hasSportPackage = auction.car.hasSportPackage,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(106.dp)
-                .background(OtoColors.Surface, RoundedCornerShape(8.dp))
-                .border(1.dp, OtoColors.Border, RoundedCornerShape(8.dp))
-                .padding(8.dp)
-        )
+                .height(152.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, OtoColors.Border, RoundedCornerShape(12.dp))
+        ) {
+            CarPhotoBox(
+                car = auction.car,
+                showColorBadge = true,
+                modifier = Modifier.fillMaxSize()
+            )
+            TurkishPlateBadge(
+                plate = CarCatalog.plateForUid(auction.car.uid),
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+            )
+        }
 
         Row(
             modifier = Modifier

@@ -82,26 +82,18 @@ fun SariSiteListingCard(
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, OtoColors.Border, RoundedCornerShape(12.dp))
             ) {
-                CarPhotoBox(car = car, modifier = Modifier.matchParentSize())
+                CarPhotoBox(car = car, showColorBadge = true, modifier = Modifier.matchParentSize())
                 TurkishPlateBadge(
                     plate = CarCatalog.plateForUid(car.uid),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(5.dp)
+                    modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
                 )
             }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = headline,
                     style = MaterialTheme.typography.titleSmall.copy(
-                        color = OtoColors.TextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp
+                        color = OtoColors.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, lineHeight = 18.sp
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -112,18 +104,9 @@ fun SariSiteListingCard(
                     maxLines = 1
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Outlined.LocationOn,
-                        contentDescription = null,
-                        tint = OtoColors.Crimson,
-                        modifier = Modifier.size(13.dp)
-                    )
+                    Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = OtoColors.Crimson, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = city,
-                        style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextMuted, fontSize = 12.sp),
-                        maxLines = 1
-                    )
+                    Text(city, style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextMuted, fontSize = 12.sp), maxLines = 1)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isUrgent) {
@@ -133,18 +116,10 @@ fun SariSiteListingCard(
                                 .background(OtoColors.Crimson)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Text(
-                                text = "ACİL",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            )
+                            Text("ACİL", style = MaterialTheme.typography.labelSmall.copy(color = Color.White, fontWeight = FontWeight.ExtraBold))
                         }
                     }
-                    if (car.inspected) {
-                        StatusTag("Ekspertizli", OtoColors.Cyan)
-                    }
+                    if (car.inspected) StatusTag("Ekspertizli", OtoColors.Cyan)
                 }
             }
         }
@@ -157,28 +132,16 @@ fun SariSiteListingCard(
             Text(
                 text = MoneyFormat.tl(listing.askingPrice),
                 style = tnumStyle(
-                    MaterialTheme.typography.titleLarge.copy(
-                        color = OtoColors.TextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp
-                    )
+                    MaterialTheme.typography.titleLarge.copy(color = OtoColors.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 )
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "$daysLeft gün",
-                    style = tnumStyle(MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextMuted))
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("$daysLeft gün", style = tnumStyle(MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextMuted)))
                 Icon(
                     imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     contentDescription = "Takip Et",
                     tint = OtoColors.Gold,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable { onToggleFavorite() }
+                    modifier = Modifier.size(24.dp).clickable { onToggleFavorite() }
                 )
                 Box(
                     modifier = Modifier
@@ -188,12 +151,7 @@ fun SariSiteListingCard(
                         .clickable { onCallSeller() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Outlined.Call,
-                        contentDescription = "Satıcıyı Ara",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Icon(Icons.Outlined.Call, contentDescription = "Satıcıyı Ara", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -240,7 +198,7 @@ fun CarCard(
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, OtoColors.Border, RoundedCornerShape(12.dp))
             ) {
-                CarPhotoBox(car = car, modifier = Modifier.matchParentSize())
+                CarPhotoBox(car = car, showColorBadge = true, modifier = Modifier.matchParentSize())
                 TurkishPlateBadge(
                     plate = CarCatalog.plateForUid(car.uid),
                     modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)

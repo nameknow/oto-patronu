@@ -13,6 +13,26 @@ enum class VehicleSegment(val label: String, val shortLabel: String) {
 }
 
 @Serializable
+enum class VehicleBodyStyle(val label: String) {
+    KLASIK_KUTU("Klasik Kutu"),
+    KLASIK_YUVARLAK("Klasik Retro"),
+    HATCHBACK_ESKI("Klasik Hatchback"),
+    HATCHBACK_YENI("Modern Hatchback"),
+    HATCHBACK_SPOR("Hot-Hatch"),
+    SEDAN_KOMPAKT("Kompakt Sedan"),
+    SEDAN_AILE("Aile Sedan"),
+    SEDAN_EXEC("Makam Sedan"),
+    SUV_CROSSOVER("Şehir Crossover"),
+    SUV_COMPACT("Kompakt SUV"),
+    SUV_LUX("Lüks SUV"),
+    PANELVAN_KOMPAKT("Kompakt Panelvan"),
+    PANELVAN("Panelvan"),
+    PIKAP("Pikap"),
+    COUPE("Spor Coupe"),
+    SUPERCAR("Süper Spor")
+}
+
+@Serializable
 enum class FuelType(val label: String) {
     BENZIN("Benzin"),
     DIZEL("Dizel"),
@@ -134,7 +154,8 @@ data class CarSpec(
     val maxYear: Int,
     val fuel: FuelType,
     val transmission: TransmissionType,
-    val engineDesc: String
+    val engineDesc: String,
+    val bodyStyle: VehicleBodyStyle
 )
 
 @Serializable

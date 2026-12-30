@@ -102,7 +102,7 @@ fun InspectionScreen(
                 .clip(RoundedCornerShape(16.dp))
                 .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
         ) {
-            CarPhotoBox(car = car, modifier = Modifier.fillMaxSize())
+            CarPhotoBox(car = car, showColorBadge = true, modifier = Modifier.fillMaxSize())
             TurkishPlateBadge(
                 plate = CarCatalog.plateForUid(car.uid),
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
