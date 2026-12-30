@@ -12,17 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,171 +26,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.otopatronu.data.AcquisitionChannel
 import com.otopatronu.data.CarCatalog
 import com.otopatronu.data.CarInstance
 import com.otopatronu.data.CarPhotoBox
-import com.otopatronu.data.MarketListing
 import com.otopatronu.data.PartCondition
 import com.otopatronu.theme.OtoColors
 import com.otopatronu.theme.tnumStyle
-
-@Composable
-fun SariSiteListingCard(
-    listing: MarketListing,
-    currentDay: Int,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
-    onOpenDetail: () -> Unit,
-    onCallSeller: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val car = listing.car
-    val shownKm = if (car.inspected) car.actualKm else car.disclosedKm
-    val city = CarCatalog.cityForUid(car.uid)
-    val daysLeft = (listing.expiresOnDay - currentDay).coerceAtLeast(1)
-    val isUrgent = car.channel == AcquisitionChannel.ACIL_NAKIT || daysLeft <= 1
-    val headline = "${car.brand} ${car.model} - ${listing.note}".uppercase()
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(OtoColors.Surface)
-            .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
-            .clickable { onOpenDetail() }
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(126.dp)
-                    .height(92.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, OtoColors.Border, RoundedCornerShape(12.dp))
-            ) {
-                CarPhotoBox(car = car, modifier = Modifier.matchParentSize())
-                TurkishPlateBadge(
-                    plate = CarCatalog.plateForUid(car.uid),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(5.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = headline,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        color = OtoColors.TextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${car.year}  ·  ${MoneyFormat.km(shownKm)}",
-                    style = tnumStyle(MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary, fontSize = 12.sp)),
-                    maxLines = 1
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Outlined.LocationOn,
-                        contentDescription = null,
-                        tint = OtoColors.Crimson,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = city,
-                        style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextMuted, fontSize = 12.sp),
-                        maxLines = 1
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isUrgent) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(OtoColors.Crimson)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "ACİL",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            )
-                        }
-                    }
-                    if (car.inspected) {
-                        StatusTag("Ekspertizli", OtoColors.Cyan)
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = MoneyFormat.tl(listing.askingPrice),
-                style = tnumStyle(
-                    MaterialTheme.typography.titleLarge.copy(
-                        color = OtoColors.TextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp
-                    )
-                )
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "$daysLeft gün",
-                    style = tnumStyle(MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextMuted))
-                )
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = "Takip Et",
-                    tint = OtoColors.Gold,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable { onToggleFavorite() }
-                )
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(OtoColors.Emerald)
-                        .clickable { onCallSeller() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Outlined.Call,
-                        contentDescription = "Satıcıyı Ara",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun CarCard(
@@ -347,10 +180,11 @@ fun TurkishPlateBadge(plate: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun StatusTag(text: String, color: Color) {
+fun StatusTag(text: String, color: Color, bg: Color? = null) {
+    val fill = bg ?: color.copy(alpha = 0.16f)
     Box(
         modifier = Modifier
-            .background(color.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+            .background(fill, RoundedCornerShape(6.dp))
             .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
             .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {

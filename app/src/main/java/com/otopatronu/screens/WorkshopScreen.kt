@@ -32,9 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.otopatronu.components.CarSilhouetteCanvas
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.components.StatusTag
 import com.otopatronu.data.CarModType
@@ -120,11 +120,13 @@ fun WorkshopScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CarSilhouetteCanvas(
-                        segment = selectedCar.segment,
-                        paintColorHex = selectedCar.colorHex,
-                        hasSportPackage = selectedCar.hasSportPackage,
-                        modifier = Modifier.width(108.dp).height(56.dp)
+                    com.otopatronu.data.CarPhotoBox(
+                        car = selectedCar,
+                        modifier = Modifier
+                            .width(112.dp)
+                            .height(72.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, OtoColors.Border, RoundedCornerShape(10.dp))
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {

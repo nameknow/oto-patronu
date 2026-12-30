@@ -77,17 +77,22 @@ fun TopHudBar(
                         )
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = MoneyFormat.tl(save.cash),
-                        style = tnumStyle(
-                            MaterialTheme.typography.titleMedium.copy(
-                                color = cashColor,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp
-                            )
-                        ),
-                        maxLines = 1
-                    )
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = save.cash,
+                        label = "hud_cash"
+                    ) { targetCash ->
+                        Text(
+                            text = MoneyFormat.tl(targetCash),
+                            style = tnumStyle(
+                                MaterialTheme.typography.titleMedium.copy(
+                                    color = if (targetCash < 0L) OtoColors.Crimson else OtoColors.TextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp
+                                )
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 // Reputation badge with purple circle

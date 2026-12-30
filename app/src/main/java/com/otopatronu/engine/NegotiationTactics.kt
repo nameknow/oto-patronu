@@ -96,4 +96,44 @@ object NegotiationTactics {
             }
         }
     }
+
+    fun drinkTea(session: NegotiationSession): NegotiationSession {
+        if (session.status != NegotiationStatus.ACTIVE || session.teaUsed) return session
+        val nextPatience = (session.patience + 18).coerceAtMost(session.maxPatience)
+        val myTurn = NegotiationTurn("Sen", "Birer çay içelim abi, acelemiz yok; iki tarafın da içi rahat olsun.", null)
+        val reply = NegotiationTurn(session.counterpartyName, "İyi dedin, çaylar tazelensin; konuşarak orta yolu buluruz.", null)
+        return session.copy(
+            patience = nextPatience,
+            teaUsed = true,
+            history = session.history + myTurn + reply
+        )
+    }
+
+    fun presentEvidence(session: NegotiationSession): NegotiationSession {
+        if (session.mode != NegotiationMode.BUY || session.status != NegotiationStatus.ACTIVE) return session
+        if (session.evidenceUsed || session.evidenceCount <= 0) return session
+        val rate = (session.evidenceCount * 0.045 + if (session.proEvidenceBonus) 0.025 else 0.0)
+            .coerceAtMost(0.13)
+        val drop = (((session.currentCounter * rate) / 1_000.0).roundToLong() * 1_000L).coerceAtLeast(8_000L)
+        val nextCounter = (session.currentCounter - drop).coerceAtLeast(EconomyEngine.MIN_CAR_VALUE)
+        val nextFloor = (session.walkAwayPrice - (drop * 0.90).roundToLong()).coerceAtLeast(EconomyEngine.MIN_CAR_VALUE)
+        val myTurn = NegotiationTurn(
+            "Sen",
+            "Ekspertiz raporu elimde! İlanda/telefonda söylediğin ${session.evidenceCount} beyan gerçekle örtüşmüyor.",
+            null
+        )
+        val reply = NegotiationTurn(
+            session.counterpartyName,
+            "Rapor ortada, itiraz edemem... Hakkın var, fiyattan ciddi şekilde düştüm.",
+            nextCounter
+        )
+        return session.copy(
+            currentCounter = nextCounter,
+            walkAwayPrice = nextFloor,
+            patience = (session.patience - 6).coerceAtLeast(10),
+            evidenceUsed = true,
+            caughtLieCount = session.caughtLieCount + session.evidenceCount,
+            history = session.history + myTurn + reply
+        )
+    }
 }

@@ -179,7 +179,7 @@ fun InspectionScreen(
             }
         }
 
-        InspectionDiagram(parts = shownParts, inspected = car.inspected)
+        InspectionDiagram(parts = shownParts, inspected = car.inspected, car = car)
 
         Column(
             modifier = Modifier

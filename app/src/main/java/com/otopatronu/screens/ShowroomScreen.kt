@@ -57,10 +57,18 @@ fun ShowroomScreen(
     onGoProgress: () -> Unit,
     onGoShop: () -> Unit
 ) {
-    val listedCount = save.inventory.count { it.isListedForSale }
-    val readyCount = save.inventory.count { !it.isListedForSale && it.inspected }
-    val inProgressCount = save.inventory.count { !it.isListedForSale && !it.inspected }
-    val offerCount = save.buyerOffers.size
+    val nowMs = com.otopatronu.components.rememberNowMs().value
+    val transitCount = save.inventory.count { com.otopatronu.engine.LogisticsEngine.isInTransit(it, nowMs) }
+    val workshopCount = save.inventory.count {
+        !com.otopatronu.engine.LogisticsEngine.isInTransit(it, nowMs) &&
+            com.otopatronu.engine.LogisticsEngine.isInWorkshop(it, nowMs)
+    }
+    val listedCount = save.inventory.count {
+        com.otopatronu.engine.LogisticsEngine.isReadyForShowroom(it, nowMs) && it.isListedForSale
+    }
+    val readyCount = save.inventory.count {
+        com.otopatronu.engine.LogisticsEngine.isReadyForShowroom(it, nowMs) && !it.isListedForSale
+    }
     val nextTier = CareerProgression.nextTier(save.tier)
     val levelProgress = if (nextTier == null) 1f else {
         (save.totalSalesCount.toFloat() / nextTier.requiredSales.coerceAtLeast(1)).coerceIn(0.08f, 1f)
@@ -145,8 +153,8 @@ fun ShowroomScreen(
                         .padding(vertical = 14.dp, horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    LotStatColumn(Icons.Outlined.LocalShipping, "$offerCount", "Teklif")
-                    LotStatColumn(Icons.Outlined.Build, "$inProgressCount", "İşlemde")
+                    LotStatColumn(Icons.Outlined.LocalShipping, "$transitCount", "Yolda")
+                    LotStatColumn(Icons.Outlined.Build, "$workshopCount", "İşlemde")
                     LotStatColumn(Icons.Outlined.CheckCircle, "$readyCount", "Hazır")
                     LotStatColumn(Icons.Outlined.LocalOffer, "$listedCount", "Satışta")
                 }

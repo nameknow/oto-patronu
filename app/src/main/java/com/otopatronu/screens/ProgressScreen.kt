@@ -50,6 +50,7 @@ import com.otopatronu.theme.tnumStyle
 fun ProgressScreen(
     save: GameSaveState,
     snapshotDays: List<Int>,
+    salesHistory: List<com.otopatronu.data.SoldCarRecord>,
     unlockedSkills: Set<String>,
     onUnlockSkill: (String) -> Unit,
     onUpgradeTier: () -> Unit,
@@ -58,14 +59,15 @@ fun ProgressScreen(
     onOpenBranch: () -> Unit,
     onBuyFleet: () -> Unit,
     onRestoreSnapshot: (Int) -> Unit,
+    onExportBackup: () -> String,
+    onImportBackup: (String) -> Unit,
     onResetCareer: () -> Unit
 ) {
-    var tab by remember { mutableIntStateOf(0) } // 0: Yetenek, 1: Dukkan & Banka, 2: Basarim
+    var tab by remember { mutableIntStateOf(0) } // 0: Yetenek, 1: Dukkan, 2: Arsiv, 3: Basarim
     val totalPoints = ProgressionCatalog.totalSkillPointsEarned(save)
     val availablePoints = (totalPoints - unlockedSkills.size).coerceAtLeast(0)
 
     Column(modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt)) {
-        // Segmented Control
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -74,7 +76,7 @@ fun ProgressScreen(
                 .background(OtoColors.Surface)
                 .padding(3.dp)
         ) {
-            listOf("Yetenek", "Dükkân & Ekip", "Başarım").forEachIndexed { idx, label ->
+            listOf("Yetenek", "Dükkân", "Arşiv", "Başarım").forEachIndexed { idx, label ->
                 val selected = tab == idx
                 Box(
                     modifier = Modifier
@@ -87,10 +89,11 @@ fun ProgressScreen(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        style = MaterialTheme.typography.labelMedium.copy(
                             color = if (selected) OtoColors.TextPrimary else OtoColors.TextMuted,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
+                        ),
+                        maxLines = 1
                     )
                 }
             }
@@ -117,9 +120,7 @@ fun ProgressScreen(
                             )
                         }
                     }
-                    item {
-                        Text("Usta Gözü", style = MaterialTheme.typography.titleLarge)
-                    }
+                    item { Text("Usta Gözü", style = MaterialTheme.typography.titleLarge) }
                     items(ProgressionCatalog.skillList, key = { it.id }) { skill ->
                         val unlocked = unlockedSkills.contains(skill.id)
                         val levelMet = save.tier.level >= skill.requiredLevel
@@ -155,27 +156,33 @@ fun ProgressScreen(
                                     onClick = { onUnlockSkill(skill.id) },
                                     colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt),
                                     shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("Aç", fontWeight = FontWeight.ExtraBold)
-                                }
+                                ) { Text("Aç", fontWeight = FontWeight.ExtraBold) }
                             }
                         }
                     }
                 }
             }
 
-            1 -> {
-                CareerScreen(
-                    save = save,
-                    snapshotDays = snapshotDays,
-                    onUpgradeTier = onUpgradeTier,
-                    onTakeLoan = onTakeLoan,
-                    onHireAdvisor = onHireAdvisor,
-                    onOpenBranch = onOpenBranch,
-                    onBuyFleetUnit = onBuyFleet,
-                    onRestoreSnapshot = onRestoreSnapshot,
-                    onResetCareer = onResetCareer
-                )
+            1 -> CareerScreen(
+                save = save,
+                snapshotDays = snapshotDays,
+                onUpgradeTier = onUpgradeTier,
+                onTakeLoan = onTakeLoan,
+                onHireAdvisor = onHireAdvisor,
+                onOpenBranch = onOpenBranch,
+                onBuyFleetUnit = onBuyFleet,
+                onRestoreSnapshot = onRestoreSnapshot,
+                onExportBackup = onExportBackup,
+                onImportBackup = onImportBackup,
+                onResetCareer = onResetCareer
+            )
+
+            2 -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item { SalesArchiveSection(records = salesHistory) }
             }
 
             else -> {

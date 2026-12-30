@@ -1,13 +1,14 @@
 package com.otopatronu.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,17 +17,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -35,13 +44,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.otopatronu.components.DealConfirmationCard
+import com.otopatronu.components.DealCostSummaryCard
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.components.NegotiationChatLog
 import com.otopatronu.components.StatusTag
-import com.otopatronu.data.DialogueBank
+import com.otopatronu.data.CarPhotoBox
+import com.otopatronu.data.GameSaveState
+import com.otopatronu.engine.DealCostEngine
 import com.otopatronu.engine.EconomyEngine
 import com.otopatronu.engine.NegotiationMode
 import com.otopatronu.engine.NegotiationSession
@@ -50,50 +62,56 @@ import com.otopatronu.theme.OtoColors
 import com.otopatronu.theme.tnumStyle
 import kotlin.math.roundToLong
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NegotiationSheet(
+    save: GameSaveState,
     session: NegotiationSession,
-    onAskQuestion: (String) -> Unit,
+    hasTowTruck: Boolean,
+    onDrinkTea: () -> Unit,
+    onPresentEvidence: () -> Unit,
     onAttemptBluff: () -> Unit,
     onPresentFlaw: (String) -> Unit,
     onPresentStrength: (String) -> Unit,
     onSubmitOffer: (Long) -> Unit,
     onAcceptCurrent: () -> Unit,
+    onConfirmBuyDeal: () -> Unit,
     onClose: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val minSlider = if (session.mode == NegotiationMode.BUY) {
+        ((session.anchorPrice * 0.72) / 1_000.0).roundToLong().coerceAtLeast(EconomyEngine.MIN_CAR_VALUE / 1_000L) * 1_000L
+    } else {
+        session.currentCounter
+    }
+    val maxSlider = if (session.mode == NegotiationMode.BUY) {
+        session.currentCounter.coerceAtLeast(minSlider + 5_000L)
+    } else {
+        ((session.anchorPrice * 1.32) / 1_000.0).roundToLong().coerceAtLeast((minSlider + 10_000L) / 1_000L) * 1_000L
+    }
+
     var offerDraft by remember(session.currentCounter) {
         val suggested = if (session.mode == NegotiationMode.BUY) {
             ((session.currentCounter * 0.94) / 1_000.0).roundToLong() * 1_000L
         } else {
             ((session.currentCounter * 1.06) / 1_000.0).roundToLong() * 1_000L
         }
-        mutableLongStateOf(suggested.coerceAtLeast(EconomyEngine.MIN_CAR_VALUE))
+        mutableLongStateOf(suggested.coerceIn(minSlider, maxSlider))
     }
 
     val patienceRatio by animateFloatAsState(
         targetValue = (session.patience.toFloat() / session.maxPatience.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
-        label = "patience"
+        label = "neg_patience"
     )
-    val patienceColor = when {
-        patienceRatio > 0.55f -> OtoColors.Emerald
-        patienceRatio > 0.28f -> OtoColors.Amber
-        else -> OtoColors.Crimson
+    val (moodLabel, moodColor, moodBg) = when {
+        patienceRatio > 0.55f -> Triple("Sakin", OtoColors.Emerald, OtoColors.EmeraldDim)
+        patienceRatio > 0.25f -> Triple("Sabırsız", OtoColors.Amber, OtoColors.AmberDim)
+        else -> Triple("Kalk Git!", OtoColors.Crimson, OtoColors.CrimsonDim)
     }
-    val moodLabel = when {
-        patienceRatio > 0.65f -> "Sıcakkanlı"
-        patienceRatio > 0.35f -> "Temkinli"
-        else -> "Gergin!"
-    }
-    val initials = session.counterpartyName
-        .split(" ")
-        .take(2)
-        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-        .joinToString("")
-        .ifEmpty { "ST" }
 
     ModalBottomSheet(
         onDismissRequest = onClose,
+        sheetState = sheetState,
         containerColor = OtoColors.Surface,
         contentColor = OtoColors.TextPrimary
     ) {
@@ -101,209 +119,210 @@ fun NegotiationSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(OtoColors.GoldDim)
-                        .border(1.5.dp, OtoColors.Gold, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(initials, style = MaterialTheme.typography.titleMedium.copy(color = OtoColors.Gold))
+            // Top car + mood header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                session.carSnapshot?.let { car ->
+                    CarPhotoBox(
+                        car = car,
+                        modifier = Modifier.size(72.dp, 48.dp).clip(RoundedCornerShape(8.dp))
+                    )
                 }
-                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(session.counterpartyName, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "${session.archetype.label} · ${session.carTitle}",
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1
-                    )
+                    Text(session.carTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Text("${session.counterpartyName} · ${session.archetype.label}", style = MaterialTheme.typography.bodySmall)
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Masadaki Rakam", style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        text = MoneyFormat.tl(session.currentCounter),
-                        style = tnumStyle(MaterialTheme.typography.titleLarge.copy(color = OtoColors.Gold))
-                    )
-                }
+                StatusTag(moodLabel, moodColor, moodBg)
             }
 
-            Spacer(Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Sabır · $moodLabel", style = MaterialTheme.typography.labelSmall.copy(color = patienceColor))
-                Text("${session.patience}/${session.maxPatience}", style = tnumStyle(MaterialTheme.typography.labelSmall.copy(color = patienceColor)))
-            }
-            Spacer(Modifier.height(4.dp))
-            LinearProgressIndicator(
-                progress = { patienceRatio },
-                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                color = patienceColor,
-                trackColor = OtoColors.Border
-            )
-
-            if (session.mode == NegotiationMode.BUY && session.status == NegotiationStatus.ACTIVE) {
-                Spacer(Modifier.height(12.dp))
-                Text("Satıcıya Sor (Çelişki / Yalan Yakala)", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Cyan))
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    DialogueBank.buyQuestions.forEach { q ->
-                        val asked = session.askedQuestions.contains(q.key)
-                        OutlinedButton(
-                            onClick = { onAskQuestion(q.key) },
-                            enabled = !asked,
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            border = ButtonDefaults.outlinedButtonBorder(!asked).copy(
-                                brush = SolidColor(if (asked) OtoColors.Border else OtoColors.Cyan)
-                            )
-                        ) {
-                            Text(q.label, style = MaterialTheme.typography.labelMedium.copy(color = if (asked) OtoColors.TextMuted else OtoColors.Cyan))
-                        }
+            // Patience progress bar
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Karşı Taraf Masada", style = MaterialTheme.typography.labelSmall.copy(color = OtoColors.TextMuted))
+                    AnimatedContent(targetState = session.currentCounter, label = "neg_counter") { price ->
+                        Text(
+                            text = MoneyFormat.tl(price),
+                            style = tnumStyle(MaterialTheme.typography.titleMedium.copy(color = OtoColors.Gold, fontWeight = FontWeight.ExtraBold))
+                        )
                     }
                 }
+                LinearProgressIndicator(
+                    progress = { patienceRatio },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    color = moodColor,
+                    trackColor = OtoColors.Elevated
+                )
             }
 
-            if (session.mode == NegotiationMode.BUY && session.availableFlaws.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text("Ekspertiz Kanıtını Masaya Koy", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Amber))
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    session.availableFlaws.forEach { flaw ->
-                        val used = session.usedFlawKeys.contains(flaw.key)
-                        OutlinedButton(
-                            onClick = { onPresentFlaw(flaw.key) },
-                            enabled = !used && session.status == NegotiationStatus.ACTIVE,
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            border = ButtonDefaults.outlinedButtonBorder(!used).copy(brush = SolidColor(if (used) OtoColors.Border else OtoColors.Amber))
-                        ) {
-                            Text(
-                                text = "${flaw.label} (-${MoneyFormat.tlCompact(flaw.discountAmount)})",
-                                style = tnumStyle(MaterialTheme.typography.labelMedium.copy(color = if (used) OtoColors.TextMuted else OtoColors.Amber))
-                            )
-                        }
-                    }
-                }
-            } else if (session.mode == NegotiationMode.SELL && session.availableStrengths.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text("Aracın Avantajını Vurgula", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Emerald))
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    session.availableStrengths.forEach { st ->
-                        val used = session.usedStrengthKeys.contains(st.key)
-                        OutlinedButton(
-                            onClick = { onPresentStrength(st.key) },
-                            enabled = !used && session.status == NegotiationStatus.ACTIVE,
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            border = ButtonDefaults.outlinedButtonBorder(!used).copy(brush = SolidColor(if (used) OtoColors.Border else OtoColors.Emerald))
-                        ) {
-                            Text(
-                                text = "${st.label} (+${MoneyFormat.tlCompact(st.bonusAmount)})",
-                                style = tnumStyle(MaterialTheme.typography.labelMedium.copy(color = if (used) OtoColors.TextMuted else OtoColors.Emerald))
-                            )
-                        }
-                    }
-                }
-            }
+            NegotiationChatLog(history = session.history, modifier = Modifier.fillMaxWidth())
 
-            Spacer(Modifier.height(12.dp))
-            NegotiationChatLog(history = session.history)
-            Spacer(Modifier.height(14.dp))
-
-            if (session.status == NegotiationStatus.ACTIVE) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            if (session.status == NegotiationStatus.ACCEPTED && session.mode == NegotiationMode.BUY && session.carSnapshot != null) {
+                val finalCosts = DealCostEngine.calculateBuyCosts(
+                    offerPrice = session.currentCounter,
+                    car = session.carSnapshot,
+                    season = save.season,
+                    activeEvent = save.activeEvent,
+                    hasTowTruck = hasTowTruck
+                )
+                DealConfirmationCard(
+                    carTitle = session.carTitle,
+                    breakdown = finalCosts,
+                    availableCash = save.cash,
+                    onCancel = onClose,
+                    onConfirm = onConfirmBuyDeal
+                )
+            } else if (session.status == NegotiationStatus.WALKED_AWAY) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(OtoColors.CrimsonDim.copy(alpha = 0.5f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Teklifin", style = MaterialTheme.typography.labelLarge)
-                    Text(
-                        text = MoneyFormat.tl(offerDraft),
-                        style = tnumStyle(MaterialTheme.typography.titleLarge.copy(color = OtoColors.TextPrimary))
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(-0.05 to "-%5", -0.02 to "-%2", 0.02 to "+%2", 0.05 to "+%5").forEach { (pct, label) ->
-                        OutlinedButton(
-                            onClick = {
-                                val next = (((offerDraft * (1.0 + pct)) / 1_000.0).roundToLong() * 1_000L)
-                                offerDraft = next.coerceAtLeast(EconomyEngine.MIN_CAR_VALUE)
-                            },
-                            modifier = Modifier.weight(1f).height(36.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(0.dp),
-                            border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Border))
-                        ) {
-                            Text(label, style = tnumStyle(MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextSecondary)))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Pazarlık koptu!", style = MaterialTheme.typography.titleSmall.copy(color = OtoColors.Crimson))
                     Button(
-                        onClick = { onSubmitOffer(offerDraft) },
-                        modifier = Modifier.weight(1.2f).height(44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
+                        onClick = onClose,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Elevated, contentColor = OtoColors.TextPrimary)
+                    ) { Text("Masadan Kalk") }
+                }
+            } else {
+                // Tactic buttons row
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onAcceptCurrent,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = OtoColors.Emerald)
                     ) {
-                        Text("Teklif Ver", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        Icon(Icons.Outlined.Handshake, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("El Sıkış", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = onDrinkTea,
+                        enabled = !session.teaUsed,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = OtoColors.Gold)
+                    ) {
+                        Icon(Icons.Outlined.LocalCafe, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (session.teaUsed) "Çay İçildi" else "Çay İç", style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
                         onClick = onAttemptBluff,
                         enabled = !session.bluffUsed,
-                        modifier = Modifier.weight(0.9f).height(44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        border = ButtonDefaults.outlinedButtonBorder(!session.bluffUsed).copy(
-                            brush = SolidColor(if (session.bluffUsed) OtoColors.Border else OtoColors.Purple)
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = OtoColors.Amber)
+                    ) {
+                        Icon(Icons.Outlined.DirectionsWalk, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Kapıya Yürü", style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (session.mode == NegotiationMode.BUY && session.evidenceCount > 0) {
+                        Button(
+                            onClick = onPresentEvidence,
+                            enabled = !session.evidenceUsed,
+                            colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Crimson, contentColor = OtoColors.TextPrimary),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(Icons.Outlined.Gavel, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                if (session.evidenceUsed) "Delil Sunuldu" else "Delil Göster (${session.evidenceCount})",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
+
+                // Flaw / Strength chips
+                if (session.mode == NegotiationMode.BUY && session.availableFlaws.isNotEmpty()) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        session.availableFlaws.forEach { flaw ->
+                            val used = flaw.key in session.usedFlawKeys
+                            OutlinedButton(
+                                onClick = { onPresentFlaw(flaw.key) },
+                                enabled = !used,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(flaw.label, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                } else if (session.mode == NegotiationMode.SELL && session.availableStrengths.isNotEmpty()) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        session.availableStrengths.forEach { s ->
+                            val used = s.key in session.usedStrengthKeys
+                            OutlinedButton(
+                                onClick = { onPresentStrength(s.key) },
+                                enabled = !used,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(s.label, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+
+                // Slider + Offer Submit
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(OtoColors.Elevated)
+                        .border(1.dp, OtoColors.Border, RoundedCornerShape(10.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Teklifin", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextSecondary))
+                        Text(
+                            text = MoneyFormat.tl(offerDraft),
+                            style = tnumStyle(MaterialTheme.typography.titleMedium.copy(color = OtoColors.Gold, fontWeight = FontWeight.ExtraBold))
                         )
+                    }
+                    Slider(
+                        value = offerDraft.toFloat(),
+                        onValueChange = { raw -> offerDraft = ((raw / 1_000f).roundToLong() * 1_000L).coerceIn(minSlider, maxSlider) },
+                        valueRange = minSlider.toFloat()..maxSlider.toFloat(),
+                        colors = SliderDefaults.colors(thumbColor = OtoColors.Gold, activeTrackColor = OtoColors.Gold)
+                    )
+                    Button(
+                        onClick = { onSubmitOffer(offerDraft) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
-                            text = if (session.bluffUsed) "Blöf Bitti" else "Blöf Yap",
-                            style = MaterialTheme.typography.labelMedium.copy(color = if (session.bluffUsed) OtoColors.TextMuted else OtoColors.Purple)
+                            text = "Teklif Ver (${MoneyFormat.tl(offerDraft)})",
+                            style = tnumStyle(MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold))
                         )
                     }
-                    OutlinedButton(
-                        onClick = onAcceptCurrent,
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Emerald))
-                    ) {
-                        Text("El Sıkış", style = MaterialTheme.typography.labelLarge.copy(color = OtoColors.Emerald))
-                    }
                 }
-            } else {
-                StatusTag(
-                    text = if (session.status == NegotiationStatus.ACCEPTED) "Anlaşma Tamamlandı" else "Masa Dağıldı",
-                    color = if (session.status == NegotiationStatus.ACCEPTED) OtoColors.Emerald else OtoColors.Crimson
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = onClose,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Elevated, contentColor = OtoColors.TextPrimary)
-                ) {
-                    Text("Kapat")
+
+                // Live cost breakdown right below offer slider for BUY mode
+                if (session.mode == NegotiationMode.BUY && session.carSnapshot != null) {
+                    val liveCosts = DealCostEngine.calculateBuyCosts(
+                        offerPrice = offerDraft,
+                        car = session.carSnapshot,
+                        season = save.season,
+                        activeEvent = save.activeEvent,
+                        hasTowTruck = hasTowTruck
+                    )
+                    DealCostSummaryCard(breakdown = liveCosts, availableCash = save.cash)
                 }
             }
+            Spacer(Modifier.height(14.dp))
         }
     }
 }

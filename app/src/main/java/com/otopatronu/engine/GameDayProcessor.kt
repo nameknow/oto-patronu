@@ -97,7 +97,11 @@ object GameDayProcessor {
         val netChange = totalIncome - totalExpenses
         val newCash = state.cash + netChange
 
-        val listings = CarGenerator.generateDailyListings(state.tier, newDay, newSeason, activeEvent, nextId, rng)
+        val keptMeetings = state.listings
+            .filter { it.scheduled && !it.isFlash }
+            .map { it.copy(expiresOnDay = newDay + 1, isNew = false) }
+        val freshListings = CarGenerator.generateDailyListings(state.tier, newDay, newSeason, activeEvent, nextId, rng)
+        val listings = keptMeetings + freshListings
         val activeVip = state.vipOrders.filter { it.expiresOnDay >= newDay }
         val vipOrders = if (activeVip.isEmpty() || newDay % 3 == 0) {
             CarGenerator.generateVipOrders(state.tier, newDay, (state.reputation + repDelta).coerceIn(1.0, 5.0), nextId, rng)
@@ -106,7 +110,7 @@ object GameDayProcessor {
         }
 
         val newRep = (state.reputation + repDelta + 0.01).coerceIn(1.0, 5.0)
-        val buyerOffers = CarGenerator.generateBuyerOffers(
+        val generatedOffers = CarGenerator.generateBuyerOffers(
             inventory = state.inventory,
             day = newDay,
             season = newSeason,
@@ -116,6 +120,10 @@ object GameDayProcessor {
             idProvider = nextId,
             rng = rng
         )
+        val keptOffers = state.buyerOffers.filter { offer ->
+            offer.expiresOnDay >= newDay && state.inventory.any { it.uid == offer.carUid }
+        }
+        val buyerOffers = (keptOffers + generatedOffers).distinctBy { it.id }
 
         val ledgerEntry = DailyLedgerEntry(
             day = newDay,
@@ -135,6 +143,8 @@ object GameDayProcessor {
             day = newDay,
             season = newSeason,
             weeklyProfitAccumulator = nextWeeklyProfit,
+            todaySalesProfit = 0L,
+            todaySalesCount = 0,
             listings = listings,
             vipOrders = vipOrders,
             buyerOffers = buyerOffers,

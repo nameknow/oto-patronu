@@ -27,10 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.otopatronu.components.CarSilhouetteCanvas
 import com.otopatronu.components.MoneyFormat
 import com.otopatronu.components.StatusTag
 import com.otopatronu.engine.AuctionState
@@ -82,17 +82,19 @@ fun AuctionScreen(
             )
         }
 
-        CarSilhouetteCanvas(
-            segment = auction.car.segment,
-            paintColorHex = auction.car.colorHex,
-            hasSportPackage = auction.car.hasSportPackage,
+        androidx.compose.foundation.layout.Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(106.dp)
-                .background(OtoColors.Surface, RoundedCornerShape(8.dp))
-                .border(1.dp, OtoColors.Border, RoundedCornerShape(8.dp))
-                .padding(8.dp)
-        )
+                .height(148.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(OtoColors.Surface)
+                .border(1.dp, OtoColors.Border, RoundedCornerShape(12.dp))
+        ) {
+            com.otopatronu.data.CarPhotoBox(
+                car = auction.car,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         Row(
             modifier = Modifier
@@ -105,10 +107,15 @@ fun AuctionScreen(
         ) {
             Column {
                 Text("En Yüksek Teklif", style = MaterialTheme.typography.labelSmall)
-                Text(
-                    text = MoneyFormat.tl(auction.currentBid),
-                    style = tnumStyle(MaterialTheme.typography.headlineMedium.copy(color = OtoColors.Gold))
-                )
+                androidx.compose.animation.AnimatedContent(
+                    targetState = auction.currentBid,
+                    label = "auction_bid"
+                ) { bid ->
+                    Text(
+                        text = MoneyFormat.tl(bid),
+                        style = tnumStyle(MaterialTheme.typography.headlineMedium.copy(color = OtoColors.Gold))
+                    )
+                }
                 Text("Teklif sahibi: ${auction.highestBidder}", style = MaterialTheme.typography.bodySmall)
             }
             Column(horizontalAlignment = Alignment.End) {

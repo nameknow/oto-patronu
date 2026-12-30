@@ -245,8 +245,14 @@ object CarGenerator {
                 )
             )
         }
-        return result
+        return result.mapIndexed { idx, listing ->
+            ListingFactory.enrich(listing, isNew = idx < 3)
+        }
     }
+
+    fun pickSellerName(rng: Random): String = sellerNames[rng.nextInt(sellerNames.size)]
+
+    fun pickBuyerName(rng: Random): String = buyerNames[rng.nextInt(buyerNames.size)]
 
     fun generateVipOrders(
         tier: CareerTier,
@@ -302,18 +308,28 @@ object CarGenerator {
             val ratio = if (car.listingPrice > 0L) car.listingPrice.toDouble() / fair.toDouble() else 1.0
             val chance = ((1.28 - ratio * 0.70) * demandMult).coerceIn(0.18, 0.92)
             if (rng.nextDouble() < chance) {
+                if (rng.nextDouble() < 0.22) {
+                    val trade = TradeInEngine.buildTradeInOffer(car, day, season, activeEvent, idProvider, rng)
+                    if (trade != null) {
+                        offers.add(trade)
+                        return@forEach
+                    }
+                }
                 val bidFactor = (0.86 + rng.nextDouble() * 0.14).coerceAtMost(1.03)
                 val target = if (car.listingPrice > 0L) car.listingPrice else fair
                 val rawBid = minOf(target.toDouble() * 1.02, fair.toDouble() * bidFactor * (if (car.hasCertificate) 1.04 else 1.0))
                 val offerPrice = ((rawBid / 1_000.0).roundToLong() * 1_000L).coerceAtLeast(EconomyEngine.MIN_CAR_VALUE)
+                val archetype = SellerArchetype.entries[rng.nextInt(SellerArchetype.entries.size)]
+                val persona = com.otopatronu.data.PersonaBank.pickBuyerPersona(archetype, rng)
                 offers.add(
                     BuyerOffer(
                         id = idProvider(),
                         carUid = car.uid,
                         buyerName = buyerNames[rng.nextInt(buyerNames.size)],
-                        archetype = SellerArchetype.entries[rng.nextInt(SellerArchetype.entries.size)],
+                        archetype = archetype,
                         offerPrice = offerPrice,
-                        expiresOnDay = day + 1
+                        expiresOnDay = day + 1,
+                        persona = persona
                     )
                 )
             }

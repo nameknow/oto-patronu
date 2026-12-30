@@ -39,13 +39,42 @@ class GameDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
             )
             """.trimIndent()
         )
+        createSalesHistoryTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // v1 schema; future migrations handled incrementally without dropping player saves.
+        if (oldVersion < 2) {
+            createSalesHistoryTable(db)
+        }
     }
 
-    fun saveStateTransaction(state: GameSaveState, saveDaySnapshot: Boolean) {
+    private fun createSalesHistoryTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_SALES (
+                id TEXT PRIMARY KEY,
+                day INTEGER NOT NULL,
+                brand TEXT NOT NULL,
+                model TEXT NOT NULL,
+                year INTEGER NOT NULL,
+                segment TEXT NOT NULL,
+                purchase_price INTEGER NOT NULL,
+                expenses INTEGER NOT NULL,
+                sale_price INTEGER NOT NULL,
+                net_profit INTEGER NOT NULL,
+                buyer_name TEXT NOT NULL,
+                was_trade_in INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    fun saveStateTransaction(
+        state: GameSaveState,
+        saveDaySnapshot: Boolean,
+        newSale: SoldCarRecord? = null
+    ) {
         val db = writableDatabase
         val now = System.currentTimeMillis()
         val payload = JsonSafe.encode(GameSaveState.serializer(), state)
@@ -89,6 +118,81 @@ class GameDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                 db.insertWithOnConflict(TABLE_LEDGER, null, ledgerValues, SQLiteDatabase.CONFLICT_REPLACE)
             }
 
+            if (newSale != null) {
+                insertSaleRow(db, newSale, now)
+            }
+
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun insertSaleRow(db: SQLiteDatabase, sale: SoldCarRecord, now: Long) {
+        val values = ContentValues().apply {
+            put("id", sale.id)
+            put("day", sale.day)
+            put("brand", sale.brand)
+            put("model", sale.model)
+            put("year", sale.year)
+            put("segment", sale.segment.name)
+            put("purchase_price", sale.purchasePrice)
+            put("expenses", sale.expenses)
+            put("sale_price", sale.salePrice)
+            put("net_profit", sale.netProfit)
+            put("buyer_name", sale.buyerName)
+            put("was_trade_in", if (sale.wasTradeIn) 1 else 0)
+            put("created_at", now)
+        }
+        db.insertWithOnConflict(TABLE_SALES, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun loadSalesHistory(): List<SoldCarRecord> {
+        val rows = mutableListOf<SoldCarRecord>()
+        readableDatabase.rawQuery(
+            """
+            SELECT id, day, brand, model, year, segment, purchase_price, expenses,
+                   sale_price, net_profit, buyer_name, was_trade_in
+            FROM $TABLE_SALES
+            ORDER BY created_at DESC
+            LIMIT 250
+            """.trimIndent(),
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val segName = cursor.getString(5)
+                val segment = VehicleSegment.entries.firstOrNull { it.name == segName }
+                    ?: VehicleSegment.EKONOMI
+                rows.add(
+                    SoldCarRecord(
+                        id = cursor.getString(0),
+                        day = cursor.getInt(1),
+                        brand = cursor.getString(2),
+                        model = cursor.getString(3),
+                        year = cursor.getInt(4),
+                        segment = segment,
+                        purchasePrice = cursor.getLong(6),
+                        expenses = cursor.getLong(7),
+                        salePrice = cursor.getLong(8),
+                        netProfit = cursor.getLong(9),
+                        buyerName = cursor.getString(10),
+                        wasTradeIn = cursor.getInt(11) == 1
+                    )
+                )
+            }
+        }
+        return rows
+    }
+
+    fun replaceSalesHistory(records: List<SoldCarRecord>) {
+        val db = writableDatabase
+        val now = System.currentTimeMillis()
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_SALES, null, null)
+            records.forEachIndexed { idx, record ->
+                insertSaleRow(db, record, now - idx)
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -101,8 +205,6 @@ class GameDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         if (JsonSafe.validateGameStateJson(primaryRaw)) {
             JsonSafe.decodeOrNull(GameSaveState.serializer(), primaryRaw)?.let { return it }
         }
-
-        // Fallback to newest valid snapshot from the rolling 5-day backup table.
         db.rawQuery(
             "SELECT payload FROM $TABLE_SNAPSHOTS ORDER BY day DESC LIMIT $MAX_SNAPSHOTS",
             null
@@ -149,6 +251,7 @@ class GameDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
             db.delete(TABLE_STATE, null, null)
             db.delete(TABLE_SNAPSHOTS, null, null)
             db.delete(TABLE_LEDGER, null, null)
+            db.delete(TABLE_SALES, null, null)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -167,10 +270,11 @@ class GameDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
 
     companion object {
         private const val DB_NAME = "oto_patronu.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val TABLE_STATE = "game_state"
         private const val TABLE_SNAPSHOTS = "day_snapshots"
         private const val TABLE_LEDGER = "ledger_history"
+        private const val TABLE_SALES = "sales_history"
         private const val MAX_SNAPSHOTS = 5
     }
 }
