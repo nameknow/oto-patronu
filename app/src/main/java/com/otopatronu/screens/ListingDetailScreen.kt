@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +62,7 @@ import com.otopatronu.theme.tnumStyle
 fun ListingDetailScreen(
     save: GameSaveState,
     listing: MarketListing,
+    hasTowTruck: Boolean = false,
     onBack: () -> Unit,
     onOpenCall: () -> Unit,
     onScheduleMeeting: () -> Unit,
@@ -70,6 +72,9 @@ fun ListingDetailScreen(
 ) {
     val car = listing.car
     val nowMs by rememberNowMs()
+    var showInstantBuyConfirm by androidx.compose.runtime.remember(listing.id) {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
     val plate = CarCatalog.plateForUid(car.uid)
     val city = CarCatalog.cityForUid(car.uid)
     val estimate = InspectionEngine.estimateValueRange(car, save.season, save.activeEvent)
@@ -217,45 +222,75 @@ fun ListingDetailScreen(
             }
         }
 
-        // Sticky bottom action bar
+        // Sticky bottom action bar (360dp-safe)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(OtoColors.Surface)
                 .border(1.dp, OtoColors.Border)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (car.canInspect) {
                 OutlinedButton(
                     onClick = onOpenInspect,
                     shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = OtoColors.Cyan)
                 ) {
                     Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("İncele", style = MaterialTheme.typography.labelLarge)
+                    Text("İncele", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                 }
             }
             Button(
                 onClick = onNegotiate,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Icon(Icons.Outlined.Handshake, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
-                Text("Pazarlık Yap", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold))
+                Text(
+                    text = "Pazarlık Yap",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
             OutlinedButton(
-                onClick = onBuyInstant,
+                onClick = { showInstantBuyConfirm = true },
                 shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = OtoColors.Emerald)
             ) {
                 Icon(Icons.Outlined.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(3.dp))
-                Text("Al", style = MaterialTheme.typography.labelLarge)
+                Text("Al", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
             }
+        }
+    }
+
+    if (showInstantBuyConfirm) {
+        val breakdown = com.otopatronu.engine.DealCostEngine.calculateBuyCosts(
+            offerPrice = listing.askingPrice,
+            car = car,
+            season = save.season,
+            activeEvent = save.activeEvent,
+            hasTowTruck = hasTowTruck
+        )
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showInstantBuyConfirm = false }) {
+            com.otopatronu.components.DealConfirmationCard(
+                carTitle = "${car.year} ${car.brand} ${car.model}",
+                breakdown = breakdown,
+                availableCash = save.cash,
+                onCancel = { showInstantBuyConfirm = false },
+                onConfirm = {
+                    showInstantBuyConfirm = false
+                    onBuyInstant()
+                }
+            )
         }
     }
 }

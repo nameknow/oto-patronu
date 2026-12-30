@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -49,7 +50,8 @@ fun WorkshopScreen(
     save: GameSaveState,
     selectedCarUid: String?,
     onSelectCar: (String) -> Unit,
-    onApplyMod: (String, CarModType) -> Unit
+    onApplyMod: (String, CarModType) -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     if (save.inventory.isEmpty()) {
         Column(
@@ -76,7 +78,18 @@ fun WorkshopScreen(
     ) {
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Sanayi & Modifiye", style = MaterialTheme.typography.titleLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) {
+                        androidx.compose.material3.IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = "Geri",
+                                tint = OtoColors.TextPrimary
+                            )
+                        }
+                    }
+                    Text("Sanayi & Modifiye", style = MaterialTheme.typography.titleLarge)
+                }
                 if (discountPct > 0) {
                     StatusTag("Esnaf İndirimi %$discountPct", OtoColors.Emerald)
                 }

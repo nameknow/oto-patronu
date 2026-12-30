@@ -36,10 +36,11 @@ import com.otopatronu.theme.tnumStyle
 @Composable
 fun CrisisRescueSheet(
     save: GameSaveState,
-    onSelectOption: (CrisisOption) -> Unit
+    onSelectOption: (CrisisOption) -> Unit,
+    onDismiss: () -> Unit = {}
 ) {
     ModalBottomSheet(
-        onDismissRequest = { /* Mandatory decision prevents soft-lock */ },
+        onDismissRequest = onDismiss,
         containerColor = OtoColors.Surface,
         contentColor = OtoColors.TextPrimary
     ) {

@@ -46,6 +46,9 @@ import com.otopatronu.theme.tnumStyle
 fun AuctionScreen(
     auction: AuctionState,
     cash: Long,
+    season: com.otopatronu.data.Season = com.otopatronu.data.Season.ILKBAHAR,
+    activeEvent: com.otopatronu.data.MarketEvent? = null,
+    hasTowTruck: Boolean = false,
     onBid: (Long) -> Unit,
     onReadBluff: () -> Unit,
     onPass: () -> Unit,
@@ -181,7 +184,14 @@ fun AuctionScreen(
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(10_000L, 25_000L, 50_000L).forEach { step ->
-                    val canAfford = cash >= (auction.currentBid + step)
+                    val candidateTotal = com.otopatronu.engine.DealCostEngine.calculateBuyCosts(
+                        offerPrice = auction.currentBid + step,
+                        car = auction.car,
+                        season = season,
+                        activeEvent = activeEvent,
+                        hasTowTruck = hasTowTruck
+                    ).totalLoad
+                    val canAfford = cash >= candidateTotal
                     Button(
                         onClick = { onBid(step) },
                         enabled = canAfford,
@@ -197,6 +207,10 @@ fun AuctionScreen(
                     }
                 }
             }
+            Text(
+                text = "Kazanılan ihalede noter, vergi ve çekici masrafları toplam yüke eklenir.",
+                style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextMuted)
+            )
 
             OutlinedButton(
                 onClick = onPass,

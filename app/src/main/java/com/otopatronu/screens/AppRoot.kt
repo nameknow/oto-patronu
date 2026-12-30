@@ -1,20 +1,30 @@
 package com.otopatronu.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -23,56 +33,67 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.otopatronu.components.LiveNotificationCard
 import com.otopatronu.components.TopHudBar
-import com.otopatronu.data.V3ProgressStore
+import com.otopatronu.engine.AppRealm
 import com.otopatronu.engine.EconomyEngine
+import com.otopatronu.engine.GameRoute
 import com.otopatronu.engine.GameStateHolder
+import com.otopatronu.engine.GameTab
+import com.otopatronu.engine.GameUiState
+import com.otopatronu.engine.NavigationReducer
+import com.otopatronu.engine.SoundEffectPlayer
 import com.otopatronu.theme.OtoColors
 
-private enum class AppSection(val label: String, val icon: ImageVector) {
-    DUKKAN("Dükkân", Icons.Outlined.Home),
-    SARISITE("SarıSite", Icons.Outlined.Newspaper),
-    IHALE("İhale", Icons.Outlined.Gavel),
-    GARAJ("Garaj", Icons.Outlined.DirectionsCar),
-    GELISIM("Gelişim", Icons.Outlined.TrendingUp),
-    MAGAZA("Mağaza", Icons.Outlined.ShoppingBag)
+private fun GameTab.icon(): ImageVector = when (this) {
+    GameTab.DUKKAN -> Icons.Outlined.Home
+    GameTab.SARISITE -> Icons.Outlined.Newspaper
+    GameTab.IHALE -> Icons.Outlined.Gavel
+    GameTab.GARAJ -> Icons.Outlined.DirectionsCar
+    GameTab.GELISIM -> Icons.AutoMirrored.Outlined.TrendingUp
+    GameTab.MAGAZA -> Icons.Outlined.ShoppingBag
 }
 
 @Composable
-fun OtoPatronuRoot(holder: GameStateHolder) {
-    val context = LocalContext.current
+fun OtoPatronuRoot(
+    holder: GameStateHolder,
+    soundPlayer: SoundEffectPlayer,
+    onExitApp: () -> Unit
+) {
     val haptic = LocalHapticFeedback.current
-    val v3Store = remember(context) { V3ProgressStore(context) }
-    var ownedEquipment by remember { mutableStateOf(v3Store.loadOwnedEquipment()) }
-    var unlockedSkills by remember { mutableStateOf(v3Store.loadUnlockedSkills()) }
-    var favorites by remember { mutableStateOf(v3Store.loadFavorites()) }
-    var activeSection by remember { mutableStateOf(AppSection.DUKKAN) }
-    var workshopOpen by remember { mutableStateOf(false) }
-
     val ui by holder.uiState.collectAsStateWithLifecycle()
-
-    LaunchedEffect(ownedEquipment, unlockedSkills) {
-        holder.syncProgression(ownedEquipment, unlockedSkills)
-    }
 
     LaunchedEffect(ui.hapticSignal?.id) {
         val sig = ui.hapticSignal ?: return@LaunchedEffect
-        haptic.performHapticFeedback(
-            if (sig.strong) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
-        )
+        if (ui.settings.hapticEnabled) {
+            haptic.performHapticFeedback(
+                if (sig.strong) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+            )
+        }
+    }
+
+    LaunchedEffect(ui.soundSignal?.id) {
+        val sig = ui.soundSignal ?: return@LaunchedEffect
+        if (ui.settings.soundEnabled) {
+            soundPlayer.play(sig.event)
+        }
+    }
+
+    BackHandler(enabled = !ui.isLoading) {
+        if (holder.handleBackPress()) {
+            onExitApp()
+        }
     }
 
     if (ui.isLoading) {
@@ -81,58 +102,88 @@ fun OtoPatronuRoot(holder: GameStateHolder) {
         }
         return
     }
-    if (!ui.save.initialized) {
-        OnboardingScreen(onStart = holder::startNewCareer)
-        return
-    }
 
-    val listing = ui.inspectingListingId?.let { id -> ui.save.listings.firstOrNull { it.id == id } }
-    val owned = ui.inspectingCarId?.let { id -> ui.save.inventory.firstOrNull { it.uid == id } }
+    when (val realm = ui.realm) {
+        is AppRealm.MainMenu -> MainMenuRealmHost(
+            route = realm.route,
+            ui = ui,
+            holder = holder,
+            soundPlayer = soundPlayer,
+            onExitApp = onExitApp
+        )
+        is AppRealm.InGame -> InGameRealmHost(
+            realm = realm,
+            ui = ui,
+            holder = holder
+        )
+    }
+}
+
+@Composable
+private fun InGameRealmHost(
+    realm: AppRealm.InGame,
+    ui: GameUiState,
+    holder: GameStateHolder
+) {
+    val topRoute = NavigationReducer.currentGameRoute(realm)
 
     Scaffold(
         modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt).systemBarsPadding(),
         containerColor = OtoColors.Asphalt,
         topBar = {
             Column {
-                TopHudBar(ui.save, ui.statusBanner, holder::clearBanner, holder::endDay)
-                LiveNotificationCard(
-                    notification = ui.liveNotification,
-                    onActionClick = { notif ->
-                        holder.dismissLiveNotification()
-                        when {
-                            notif.targetCarUid != null -> {
-                                activeSection = AppSection.GARAJ
-                                workshopOpen = false
-                                holder.openSellSheet(notif.targetCarUid)
-                            }
-                            notif.targetListingId != null -> {
-                                activeSection = AppSection.SARISITE
-                                workshopOpen = false
-                                holder.openListingDetail(notif.targetListingId)
-                            }
-                            else -> {
-                                activeSection = AppSection.SARISITE
-                                workshopOpen = false
-                            }
-                        }
-                    },
-                    onDismiss = holder::dismissLiveNotification
+                TopHudBar(
+                    save = ui.save,
+                    statusBanner = ui.statusBanner,
+                    onDismissBanner = holder::clearBanner,
+                    onEndDay = holder::endDay,
+                    onOpenMenu = holder::requestReturnToMenu
                 )
+                if (ui.save.crisisActive && ui.crisisSheetDismissed) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(OtoColors.CrimsonDim)
+                            .border(1.dp, OtoColors.Crimson, RoundedCornerShape(10.dp))
+                            .clickable { holder.reopenCrisisSheet() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = OtoColors.Crimson, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "Nakit krizi aktif! Kurtarma seçeneklerini açmak için dokun.",
+                            style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextPrimary, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+                if (ui.settings.tipsEnabled) {
+                    LiveNotificationCard(
+                        notification = ui.liveNotification,
+                        onActionClick = holder::openLiveNotificationTarget,
+                        onDismiss = holder::dismissLiveNotification
+                    )
+                }
             }
         },
         bottomBar = {
             NavigationBar(containerColor = OtoColors.Surface, tonalElevation = 0.dp) {
-                AppSection.entries.forEach { section ->
+                GameTab.entries.forEach { tab ->
                     NavigationBarItem(
-                        selected = activeSection == section && !workshopOpen,
-                        onClick = {
-                            holder.closeInspection()
-                            holder.closeAuction()
-                            workshopOpen = false
-                            activeSection = section
+                        selected = realm.activeTab == tab && topRoute == null,
+                        onClick = { holder.selectTab(tab) },
+                        icon = { Icon(tab.icon(), contentDescription = tab.label, modifier = Modifier.size(21.dp)) },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         },
-                        icon = { Icon(section.icon, contentDescription = section.label) },
-                        label = { Text(section.label, fontSize = 10.sp, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = OtoColors.Gold,
                             selectedTextColor = OtoColors.Gold,
@@ -146,126 +197,75 @@ fun OtoPatronuRoot(holder: GameStateHolder) {
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when {
-                ui.activeAuction != null -> AuctionScreen(
-                    auction = ui.activeAuction!!,
-                    cash = ui.save.cash,
-                    onBid = holder::placeAuctionBid,
-                    onReadBluff = holder::readAuctionBluff,
-                    onPass = holder::passAuction,
-                    onClose = holder::closeAuction
-                )
-
-                listing != null -> ListingDetailScreen(
-                    save = ui.save,
-                    listing = listing,
-                    onBack = holder::closeInspection,
-                    onOpenCall = { holder.openSellerCall(listing.id) },
-                    onScheduleMeeting = { holder.scheduleMeeting(listing.id) },
-                    onOpenInspect = { holder.openStepwiseInspection(listing.id) },
-                    onNegotiate = { holder.startBuyNegotiation(listing.id) },
-                    onBuyInstant = { holder.buyListingInstant(listing.id) }
-                )
-
-                owned != null -> InspectionScreen(
-                    car = owned,
-                    priceLabel = "Tahmini Değer",
-                    priceValue = EconomyEngine.calculateFairMarketValue(owned, ui.save.season, ui.save.activeEvent, !owned.inspected),
-                    isListing = false,
-                    sellerLabel = null,
-                    onBack = holder::closeInspection,
-                    onRunInspection = { holder.performInspectionOnOwned(owned.uid) },
-                    onStartNegotiation = null,
-                    onBuyInstant = null,
-                    ownedEquipment = ownedEquipment
-                )
-
-                workshopOpen -> WorkshopScreen(
-                    save = ui.save,
-                    selectedCarUid = ui.selectedWorkshopCarId,
-                    onSelectCar = holder::selectWorkshopCar,
-                    onApplyMod = { uid, mod ->
-                        holder.applyWorkshopMod(uid, mod, extraDiscount = if (ownedEquipment.contains("takim_cantasi")) 0.10 else 0.0)
+            when (topRoute) {
+                is GameRoute.Auction -> {
+                    val auction = ui.activeAuction
+                    if (auction != null) {
+                        AuctionScreen(
+                            auction = auction,
+                            cash = ui.save.cash,
+                            season = ui.save.season,
+                            activeEvent = ui.save.activeEvent,
+                            hasTowTruck = "cekici" in ui.ownedEquipment,
+                            onBid = holder::placeAuctionBid,
+                            onReadBluff = holder::readAuctionBluff,
+                            onPass = holder::passAuction,
+                            onClose = holder::closeAuction
+                        )
                     }
+                }
+
+                is GameRoute.ListingDetail -> {
+                    val listing = ui.save.listings.firstOrNull { it.id == topRoute.listingId }
+                    if (listing != null) {
+                        ListingDetailScreen(
+                            save = ui.save,
+                            listing = listing,
+                            hasTowTruck = "cekici" in ui.ownedEquipment,
+                            onBack = holder::popGameRoute,
+                            onOpenCall = { holder.openSellerCall(listing.id) },
+                            onScheduleMeeting = { holder.scheduleMeeting(listing.id) },
+                            onOpenInspect = { holder.openStepwiseInspection(listing.id) },
+                            onNegotiate = { holder.startBuyNegotiation(listing.id) },
+                            onBuyInstant = { holder.buyListingInstant(listing.id) }
+                        )
+                    } else {
+                        LaunchedEffect(topRoute) { holder.popGameRoute() }
+                    }
+                }
+
+                is GameRoute.OwnedInspection -> {
+                    val owned = ui.save.inventory.firstOrNull { it.uid == topRoute.carUid }
+                    if (owned != null) {
+                        InspectionScreen(
+                            car = owned,
+                            priceLabel = "Tahmini Değer",
+                            priceValue = EconomyEngine.calculateFairMarketValue(owned, ui.save.season, ui.save.activeEvent, !owned.inspected),
+                            isListing = false,
+                            sellerLabel = null,
+                            onBack = holder::popGameRoute,
+                            onRunInspection = { holder.performInspectionOnOwned(owned.uid) },
+                            onStartNegotiation = null,
+                            onBuyInstant = null,
+                            ownedEquipment = ui.ownedEquipment
+                        )
+                    } else {
+                        LaunchedEffect(topRoute) { holder.popGameRoute() }
+                    }
+                }
+
+                is GameRoute.Workshop -> WorkshopScreen(
+                    save = ui.save,
+                    selectedCarUid = ui.selectedWorkshopCarId ?: topRoute.carUid,
+                    onSelectCar = holder::selectWorkshopCar,
+                    onApplyMod = holder::applyWorkshopMod,
+                    onBack = holder::popGameRoute
                 )
 
-                else -> when (activeSection) {
-                    AppSection.DUKKAN -> ShowroomScreen(
-                        save = ui.save,
-                        onEndDay = holder::endDay,
-                        onGoMarket = { activeSection = AppSection.SARISITE },
-                        onGoGarage = { activeSection = AppSection.GARAJ },
-                        onGoProgress = { activeSection = AppSection.GELISIM },
-                        onGoShop = { activeSection = AppSection.MAGAZA }
-                    )
-
-                    AppSection.SARISITE -> MarketScreen(
-                        save = ui.save,
-                        favorites = favorites,
-                        onToggleFavorite = { id ->
-                            favorites = if (favorites.contains(id)) favorites - id else favorites + id
-                            v3Store.saveFavorites(favorites)
-                        },
-                        onScanMarket = holder::endDay,
-                        onInspectListing = holder::openListingDetail,
-                        onCallSeller = holder::openSellerCall,
-                        onNegotiateListing = holder::startBuyNegotiation,
-                        onCancelMeeting = holder::cancelMeeting,
-                        onFulfillVip = holder::fulfillVipOrder,
-                        onOpenSellSheet = holder::openSellSheet
-                    )
-
-                    AppSection.IHALE -> AuctionEntryPane(save = ui.save, onStartAuction = holder::startNewAuction)
-
-                    AppSection.GARAJ -> GarageScreen(
-                        save = ui.save,
-                        onGoMarket = { activeSection = AppSection.SARISITE },
-                        onInspectOwned = holder::openOwnedInspection,
-                        onOpenWorkshop = { uid -> holder.selectWorkshopCar(uid); workshopOpen = true },
-                        onOpenSellSheet = holder::openSellSheet,
-                        onExpressComplete = holder::expressCompleteLogistics
-                    )
-
-                    AppSection.GELISIM -> ProgressScreen(
-                        save = ui.save,
-                        snapshotDays = ui.snapshotDays,
-                        salesHistory = ui.salesHistory,
-                        unlockedSkills = unlockedSkills,
-                        onUnlockSkill = { id -> unlockedSkills = unlockedSkills + id; v3Store.saveUnlockedSkills(unlockedSkills) },
-                        onUpgradeTier = holder::upgradeTier,
-                        onTakeLoan = holder::takeLoan,
-                        onHireAdvisor = holder::hireSalesAdvisor,
-                        onOpenBranch = holder::openDistrictBranch,
-                        onBuyFleet = holder::buyFleetUnit,
-                        onRestoreSnapshot = holder::restoreSnapshot,
-                        onExportBackup = { holder.exportBackupJson(favorites) },
-                        onImportBackup = { raw ->
-                            holder.importBackupJson(raw) { eq, sk, fav ->
-                                ownedEquipment = eq; unlockedSkills = sk; favorites = fav
-                                v3Store.saveOwnedEquipment(eq); v3Store.saveUnlockedSkills(sk); v3Store.saveFavorites(fav)
-                            }
-                        },
-                        onResetCareer = {
-                            v3Store.clearAll()
-                            ownedEquipment = emptySet(); unlockedSkills = emptySet(); favorites = emptySet()
-                            holder.resetCareer()
-                        }
-                    )
-
-                    AppSection.MAGAZA -> ShopScreen(
-                        save = ui.save,
-                        ownedEquipment = ownedEquipment,
-                        onBuyEquipment = { item ->
-                            if (holder.spendCash(item.price, "${item.title} satın alındı.")) {
-                                ownedEquipment = ownedEquipment + item.id
-                                v3Store.saveOwnedEquipment(ownedEquipment)
-                            }
-                        }
-                    )
-                }
+                null -> InGameTabContent(tab = realm.activeTab, ui = ui, holder = holder)
             }
         }
     }
 
-    AppOverlays(ui = ui, holder = holder, ownedEquipment = ownedEquipment, unlockedSkills = unlockedSkills)
+    AppOverlays(ui = ui, holder = holder)
 }

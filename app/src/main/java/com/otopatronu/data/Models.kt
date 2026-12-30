@@ -186,7 +186,8 @@ data class CarInstance(
     val insightPoints: Int = 0,
     val expensesSpent: Long = 0L,
     val transitUntilMs: Long = 0L,
-    val workshopUntilMs: Long = 0L
+    val workshopUntilMs: Long = 0L,
+    val revealedFlaws: List<HiddenFlawType> = emptyList()
 )
 
 @Serializable
@@ -324,18 +325,3 @@ data class GameSaveState(
     val todaySalesProfit: Long = 0L,
     val todaySalesCount: Int = 0
 )
-
-enum class NavTab(val label: String) {
-    GALERI("Galeri"),
-    PAZAR("Pazar"),
-    SANAYI("Sanayi"),
-    KARIYER("Kariyer")
-}
-
-enum class MarketChannelTab(val label: String) {
-    OTO_PAZARI("Oto Pazarı"),
-    IHALE("İhale"),
-    ICRA_BANKA("İcra"),
-    ACIL_NAKIT("Acil"),
-    VIP("VIP")
-}

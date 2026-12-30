@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ShowroomScreen(
     save: GameSaveState,
+    showTips: Boolean = true,
     onEndDay: () -> Unit,
     onGoMarket: () -> Unit,
     onGoGarage: () -> Unit,
@@ -77,7 +78,7 @@ fun ShowroomScreen(
     Box(modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = if (showTips) 96.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -89,7 +90,7 @@ fun ShowroomScreen(
                 )
             }
 
-            // Gallery Identity + Rating + Level Card
+            // Gallery Identity + Owner + Rating + Level Card
             item {
                 Row(
                     modifier = Modifier
@@ -102,10 +103,18 @@ fun ShowroomScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = save.galleryName,
-                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "İşletmeci: ${save.playerName}",
+                            style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             val filledStars = save.reputation.roundToInt().coerceIn(1, 5)
@@ -119,7 +128,7 @@ fun ShowroomScreen(
                             }
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = String.format("%.1f", save.reputation),
+                                text = MoneyFormat.reputation(save.reputation),
                                 style = tnumStyle(MaterialTheme.typography.bodyMedium.copy(color = OtoColors.TextSecondary, fontWeight = FontWeight.SemiBold))
                             )
                         }
@@ -172,14 +181,18 @@ fun ShowroomScreen(
                 )
             }
 
-            // Gunun Isleri Card
+            // Gun Sonu & Ozet Card
             item {
-                val dailyDone = (if (save.inventory.isNotEmpty()) 1 else 0) + (if (save.totalSalesCount > 0) 1 else 0)
+                val dailyProfitText = if (save.todaySalesCount > 0) {
+                    "Bugün ${save.todaySalesCount} satış (${MoneyFormat.tlSigned(save.todaySalesProfit)}) · Kira ${MoneyFormat.tlCompact(save.tier.dailyRent)}"
+                } else {
+                    "Günlük kira ${MoneyFormat.tlCompact(save.tier.dailyRent)} · Yeni güne geçmek için dokun"
+                }
                 HubActionCard(
                     icon = Icons.Outlined.CheckCircle,
                     iconTint = OtoColors.Emerald,
-                    title = "Günün İşleri",
-                    subtitle = "$dailyDone/2 tamamlandı · Yeni gün için günü bitir",
+                    title = "Günü Bitir",
+                    subtitle = dailyProfitText,
                     trailingText = "Gün ${save.day}",
                     onClick = onEndDay
                 )
@@ -223,26 +236,28 @@ fun ShowroomScreen(
             }
         }
 
-        // Floating Necmi Usta Mentor Toast
-        val mentorTip = when {
-            save.inventory.isEmpty() -> "Hoş geldin reis! SarıSite'de kelepir ilanlar var. Git bir bak."
-            save.buyerOffers.isNotEmpty() -> "Garajdaki aracına ${save.buyerOffers.size} yeni teklif var! Pazarlığa otur."
-            save.inventory.any { !it.isListedForSale } -> "Garajda ilana çıkmamış araç var. Ekspertiz yaptırıp satışa koy."
-            else -> "Ekipman Mağazası'ndan boya ölçer al, gizli kusurları yakala."
+        // Floating Necmi Usta Mentor Toast (governed by Settings -> tipsEnabled)
+        if (showTips) {
+            val mentorTip = when {
+                save.inventory.isEmpty() -> "Hoş geldin reis! SarıSite'de kelepir ilanlar var. Git bir bak."
+                save.buyerOffers.isNotEmpty() -> "Garajdaki aracına ${save.buyerOffers.size} yeni teklif var! Pazarlığa otur."
+                save.inventory.any { !it.isListedForSale } -> "Garajda ilana çıkmamış araç var. Ekspertiz yaptırıp satışa koy."
+                else -> "Ekipman Mağazası'ndan boya ölçer al, gizli kusurları yakala."
+            }
+            val mentorAction = when {
+                save.inventory.isEmpty() -> onGoMarket
+                save.buyerOffers.isNotEmpty() || save.inventory.any { !it.isListedForSale } -> onGoGarage
+                else -> onGoShop
+            }
+            MentorToast(
+                message = mentorTip,
+                actionLabel = "Götür",
+                onAction = mentorAction,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            )
         }
-        val mentorAction = when {
-            save.inventory.isEmpty() -> onGoMarket
-            save.buyerOffers.isNotEmpty() || save.inventory.any { !it.isListedForSale } -> onGoGarage
-            else -> onGoShop
-        }
-        MentorToast(
-            message = mentorTip,
-            actionLabel = "Götür",
-            onAction = mentorAction,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        )
     }
 }
 

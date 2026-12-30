@@ -1,15 +1,21 @@
 package com.otopatronu.screens
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontWeight
 import com.otopatronu.engine.GameStateHolder
 import com.otopatronu.engine.GameUiState
+import com.otopatronu.theme.OtoColors
 
 @Composable
 fun AppOverlays(
     ui: GameUiState,
-    holder: GameStateHolder,
-    ownedEquipment: Set<String>,
-    unlockedSkills: Set<String>
+    holder: GameStateHolder
 ) {
     val inspectSheetListing = ui.inspectionSheetListingId?.let { id ->
         ui.save.listings.firstOrNull { it.id == id }
@@ -18,10 +24,11 @@ fun AppOverlays(
         StepwiseInspectionSheet(
             save = ui.save,
             listing = inspectSheetListing,
-            ownedEquipment = ownedEquipment,
-            unlockedSkills = unlockedSkills,
+            ownedEquipment = ui.ownedEquipment,
+            unlockedSkills = ui.unlockedSkills,
             onRunCheck = { holder.runStepwiseCheck(inspectSheetListing.id, it) },
             onRunProPackage = { holder.runProInspection(inspectSheetListing.id, it) },
+            onProceedToNegotiation = { holder.startBuyNegotiation(inspectSheetListing.id) },
             onDismiss = holder::closeStepwiseInspection
         )
     }
@@ -59,7 +66,7 @@ fun AppOverlays(
         NegotiationSheet(
             save = ui.save,
             session = negotiation,
-            hasTowTruck = "cekici" in ownedEquipment,
+            hasTowTruck = "cekici" in ui.ownedEquipment,
             onDrinkTea = holder::drinkNegotiationTea,
             onPresentEvidence = holder::presentNegotiationEvidence,
             onAttemptBluff = holder::attemptNegotiationBluff,
@@ -80,10 +87,33 @@ fun AppOverlays(
         )
     }
 
-    if (ui.save.crisisActive) {
+    if (ui.save.crisisActive && !ui.crisisSheetDismissed) {
         CrisisRescueSheet(
             save = ui.save,
-            onSelectOption = holder::resolveCrisis
+            onSelectOption = holder::resolveCrisis,
+            onDismiss = holder::handleBackPress
+        )
+    }
+
+    if (ui.showReturnToMenuDialog) {
+        AlertDialog(
+            onDismissRequest = holder::dismissReturnToMenuDialog,
+            containerColor = OtoColors.Surface,
+            titleContentColor = OtoColors.TextPrimary,
+            textContentColor = OtoColors.TextSecondary,
+            title = { Text("Ana Menüye Dön", style = MaterialTheme.typography.titleLarge) },
+            text = { Text("Kariyerin otomatik kaydedilir. Ana Menüye dönmek istiyor musun?") },
+            confirmButton = {
+                Button(
+                    onClick = holder::confirmReturnToMenu,
+                    colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
+                ) { Text("Ana Menüye Dön", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = holder::dismissReturnToMenuDialog) {
+                    Text("Oyunda Kal", color = OtoColors.TextSecondary)
+                }
+            }
         )
     }
 }

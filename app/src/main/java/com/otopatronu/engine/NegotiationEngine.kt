@@ -51,7 +51,10 @@ object NegotiationEngine {
         val repBonus = ((reputation - 3.0).coerceAtLeast(0.0) * 0.015)
         val flex = (listing.archetype.flexibility + repBonus).coerceAtMost(0.26)
         val minPrice = ((listing.askingPrice * (1.0 - flex)) / 1_000.0).roundToLong() * 1_000L
-        val flaws = if (listing.car.inspected || listing.car.checksDone.isNotEmpty()) {
+        val hasInspection = listing.car.inspected ||
+            listing.car.checksDone.isNotEmpty() ||
+            listing.car.proPackage != null
+        val flaws = if (hasInspection) {
             buildFlawArguments(listing.car, listing.askingPrice, listing.archetype)
         } else emptyList()
         val caughtLies = ClaimEngine.caughtLieCount(listing)
@@ -286,22 +289,28 @@ object NegotiationEngine {
 
     private fun buildFlawArguments(car: CarInstance, asking: Long, archetype: SellerArchetype): List<FlawArgument> {
         val list = mutableListOf<FlawArgument>()
-        car.hiddenFlaws.forEach { flaw ->
+        val revealedFlaws = InspectionEngine.effectiveRevealedFlaws(car)
+        revealedFlaws.forEach { flaw ->
             val raw = asking * flaw.penaltyRate * 0.45 * archetype.flawSensitivity
             list.add(FlawArgument("flaw_${flaw.name}", flaw.label, ((raw / 1_000.0).roundToLong() * 1_000L).coerceAtLeast(5_000L)))
         }
-        val changed = car.actualParts.count { it.value == PartCondition.DEGISEN }
+        val visibleParts = if (car.inspected) car.actualParts else car.disclosedParts
+        val verifiedZones = PartZone.entries.filter { InspectionEngine.isZoneVerified(car, it) }
+        val changed = verifiedZones.count { visibleParts[it] == PartCondition.DEGISEN }
         if (changed > 0) {
             val raw = asking * (changed * 0.028) * archetype.flawSensitivity
             list.add(FlawArgument("parts_changed", "$changed Değişen Parça", ((raw / 1_000.0).roundToLong() * 1_000L).coerceAtLeast(4_000L)))
         }
-        val painted = car.actualParts.count { it.value == PartCondition.BOYALI }
+        val painted = verifiedZones.count { visibleParts[it] == PartCondition.BOYALI }
         if (painted > 0) {
             val raw = asking * (painted * 0.016) * archetype.flawSensitivity
             list.add(FlawArgument("parts_painted", "$painted Boyalı Panel", ((raw / 1_000.0).roundToLong() * 1_000L).coerceAtLeast(3_000L)))
         }
-        if (car.actualTramer >= 15_000L && !car.hiddenFlaws.contains(HiddenFlawType.YUKSEK_TRAMER)) {
-            val raw = car.actualTramer * 0.25 * archetype.flawSensitivity
+        val verifiedTramer = if (InspectionEngine.isTramerVerified(car)) {
+            if (car.inspected) car.actualTramer else car.disclosedTramer
+        } else 0L
+        if (verifiedTramer >= 15_000L && !revealedFlaws.contains(HiddenFlawType.YUKSEK_TRAMER)) {
+            val raw = verifiedTramer * 0.25 * archetype.flawSensitivity
             list.add(FlawArgument("tramer", "Tramer Kaydı", ((raw / 1_000.0).roundToLong() * 1_000L).coerceAtLeast(3_000L)))
         }
         return list.distinctBy { it.key }.take(4)

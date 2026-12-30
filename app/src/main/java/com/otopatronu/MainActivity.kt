@@ -20,7 +20,11 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             OtoTheme {
-                OtoPatronuRoot(container.stateHolder)
+                OtoPatronuRoot(
+                    holder = container.stateHolder,
+                    soundPlayer = container.soundPlayer,
+                    onExitApp = { finish() }
+                )
             }
         }
     }
@@ -33,5 +37,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         container.stateHolder.setAppForeground(false)
+    }
+
+    override fun onDestroy() {
+        container.soundPlayer.release()
+        super.onDestroy()
     }
 }

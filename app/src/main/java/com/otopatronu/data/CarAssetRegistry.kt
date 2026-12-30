@@ -109,6 +109,8 @@ object CarAssetRegistry {
         }
     }
 
+    fun cachedAsset(key: String): ImageBitmap? = bitmapCache[key]
+
     fun loadCarAsset(context: Context, car: CarInstance): ImageBitmap? {
         val style = bodyStyleFor(car)
         val primary = primaryAssetKey(style)
@@ -118,8 +120,35 @@ object CarAssetRegistry {
     }
 }
 
+@Composable
+fun rememberAsyncEmbeddedAsset(
+    primaryKey: String,
+    fallbackKey: String? = null
+): ImageBitmap? {
+    val context = LocalContext.current
+    val cached = remember(primaryKey, fallbackKey) {
+        CarAssetRegistry.cachedAsset(primaryKey)
+            ?: fallbackKey?.let { CarAssetRegistry.cachedAsset(it) }
+    }
+    val state = androidx.compose.runtime.produceState(
+        initialValue = cached,
+        key1 = primaryKey,
+        key2 = fallbackKey
+    ) {
+        if (value == null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                CarAssetRegistry.loadEmbeddedAsset(context, primaryKey)
+                    ?: fallbackKey?.takeIf { it != primaryKey }?.let {
+                        CarAssetRegistry.loadEmbeddedAsset(context, it)
+                    }
+            }
+        }
+    }
+    return state.value
+}
+
 private val StudioBackdrop = Brush.radialGradient(
-    colors = listOf(Color(0xFF23201B), Color(0xFF1E1B16), Color(0xFF12110E))
+    colors = listOf(Color(0xFF232A35), Color(0xFF1B2028), Color(0xFF101318))
 )
 
 @Composable
@@ -138,12 +167,9 @@ fun CarPhotoBox(
         CarAssetRegistry.drawableResId(context, primaryKey).takeIf { it != 0 }
             ?: CarAssetRegistry.drawableResId(context, fallbackKey)
     }
-    val embedded = remember(primaryKey, fallbackKey, resId) {
-        if (resId == 0) {
-            CarAssetRegistry.loadEmbeddedAsset(context, primaryKey)
-                ?: if (fallbackKey != primaryKey) CarAssetRegistry.loadEmbeddedAsset(context, fallbackKey) else null
-        } else null
-    }
+    val embedded = if (resId == 0) {
+        rememberAsyncEmbeddedAsset(primaryKey, fallbackKey)
+    } else null
 
     Box(
         modifier = modifier.background(StudioBackdrop),
@@ -193,7 +219,7 @@ fun PaintColorBadge(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xD612110E))
+            .background(Color(0xD6101318))
             .border(0.75.dp, OtoColors.Border.copy(alpha = 0.9f), RoundedCornerShape(6.dp))
             .padding(horizontal = 5.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -229,12 +255,9 @@ fun ShowroomPhotoBox(
     val context = LocalContext.current
     val key = remember(level) { CarAssetRegistry.stageAssetKey(level) }
     val resId = remember(key) { CarAssetRegistry.drawableResId(context, key) }
-    val embedded = remember(key, resId) {
-        if (resId == 0) {
-            CarAssetRegistry.loadEmbeddedAsset(context, key)
-                ?: CarAssetRegistry.loadEmbeddedAsset(context, "stage_1")
-        } else null
-    }
+    val embedded = if (resId == 0) {
+        rememberAsyncEmbeddedAsset(key, "stage_1")
+    } else null
 
     Box(modifier = modifier) {
         when {

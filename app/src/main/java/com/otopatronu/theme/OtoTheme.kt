@@ -14,32 +14,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object OtoColors {
-    // Warm charcoal Turkish dealership palette
-    val Asphalt = Color(0xFF12110E)
-    val Surface = Color(0xFF1D1B17)
-    val Elevated = Color(0xFF26231D)
-    val CardHighlight = Color(0xFF302C24)
-    val Border = Color(0xFF332E26)
+    // Dark asphalt & anthracite dealership palette
+    val Asphalt = Color(0xFF101318)
+    val Surface = Color(0xFF1B2028)
+    val Elevated = Color(0xFF232A35)
+    val CardHighlight = Color(0xFF2D3644)
+    val Border = Color(0xFF2E3746)
 
-    // Iconic SariSite yellow & high-contrast action accents
-    val Gold = Color(0xFFFACC15)
-    val GoldDim = Color(0xFF3D3310)
+    // Dealership yellow & high-contrast semantic accents
+    val Gold = Color(0xFFF5C518)
+    val GoldDim = Color(0xFF3A3112)
     val Cyan = Color(0xFF38BDF8)
     val CyanDim = Color(0xFF142B3A)
-    val Purple = Color(0xFF8B5CF6)
-    val PurpleDim = Color(0xFF281C44)
+    val Purple = Color(0xFFE5A93C)
+    val PurpleDim = Color(0xFF362B14)
     val Emerald = Color(0xFF22C55E)
     val EmeraldDim = Color(0xFF122F1D)
     val Amber = Color(0xFFF59E0B)
     val AmberDim = Color(0xFF3A280E)
-    val Crimson = Color(0xFFDC2626)
+    val Crimson = Color(0xFFEF4444)
     val CrimsonDim = Color(0xFF3B1515)
     val PlateBlue = Color(0xFF1D4ED8)
 
-    // Warm crisp typography colors
-    val TextPrimary = Color(0xFFF5F2EB)
-    val TextSecondary = Color(0xFFB5AEA0)
-    val TextMuted = Color(0xFF7A7365)
+    // Crisp typography hierarchy
+    val TextPrimary = Color(0xFFF4F6FA)
+    val TextSecondary = Color(0xFFB3BCC9)
+    val TextMuted = Color(0xFF7B8596)
 }
 
 private val OtoDarkColorScheme = darkColorScheme(

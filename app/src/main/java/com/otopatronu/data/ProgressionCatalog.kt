@@ -92,7 +92,7 @@ object ProgressionCatalog {
         (save.tier.level - 1) + (save.totalSalesCount / 2) + 1
 }
 
-class V3ProgressStore(context: Context) {
+class V3ProgressStore(context: Context) : ProgressStorage {
     private val prefs = context.getSharedPreferences("oto_patronu_v3", Context.MODE_PRIVATE)
 
     fun loadOwnedEquipment(): Set<String> =
@@ -116,7 +116,21 @@ class V3ProgressStore(context: Context) {
         prefs.edit().putStringSet("favorite_listings", ids).apply()
     }
 
-    fun clearAll() {
+    override fun loadProgress(): StoredProgress = StoredProgress(
+        ownedEquipment = loadOwnedEquipment().toList(),
+        unlockedSkills = loadUnlockedSkills().toList(),
+        favorites = loadFavorites().toList()
+    )
+
+    override fun saveProgress(progress: StoredProgress) {
+        prefs.edit()
+            .putStringSet("owned_equipment", progress.ownedEquipment.toSet())
+            .putStringSet("unlocked_skills", progress.unlockedSkills.toSet())
+            .putStringSet("favorite_listings", progress.favorites.toSet())
+            .apply()
+    }
+
+    override fun clearAll() {
         prefs.edit().clear().apply()
     }
 }

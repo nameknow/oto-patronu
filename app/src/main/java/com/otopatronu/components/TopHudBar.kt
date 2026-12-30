@@ -1,5 +1,6 @@
 package com.otopatronu.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.otopatronu.data.GameSaveState
@@ -37,16 +40,16 @@ fun TopHudBar(
     save: GameSaveState,
     statusBanner: String?,
     onDismissBanner: () -> Unit,
-    onEndDay: (() -> Unit)? = null
+    onEndDay: (() -> Unit)? = null,
+    onOpenMenu: (() -> Unit)? = null
 ) {
-    val cashColor = if (save.cash < 0L) OtoColors.Crimson else OtoColors.TextPrimary
     val repScore = (save.reputation * 20).toInt()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(OtoColors.Asphalt)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
@@ -55,14 +58,34 @@ fun TopHudBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Cash pill with green TL coin
+                if (onOpenMenu != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(OtoColors.Surface)
+                            .border(1.dp, OtoColors.Border, RoundedCornerShape(8.dp))
+                            .clickable { onOpenMenu() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = "Ana Menü",
+                            tint = OtoColors.TextSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                // Cash pill with emerald TL coin
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(21.dp)
                             .clip(CircleShape)
                             .background(OtoColors.Emerald),
                         contentAlignment = Alignment.Center
@@ -72,12 +95,12 @@ fun TopHudBar(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 color = OtoColors.Asphalt,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.sp
+                                fontSize = 11.sp
                             )
                         )
                     }
-                    Spacer(Modifier.width(6.dp))
-                    androidx.compose.animation.AnimatedContent(
+                    Spacer(Modifier.width(5.dp))
+                    AnimatedContent(
                         targetState = save.cash,
                         label = "hud_cash"
                     ) { targetCash ->
@@ -87,59 +110,64 @@ fun TopHudBar(
                                 MaterialTheme.typography.titleMedium.copy(
                                     color = if (targetCash < 0L) OtoColors.Crimson else OtoColors.TextPrimary,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 16.sp
+                                    fontSize = 15.sp
                                 )
                             ),
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                // Reputation badge with purple circle
+                // Reputation badge with warm gold emblem
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(21.dp)
                             .clip(CircleShape)
-                            .background(OtoColors.Purple),
+                            .background(OtoColors.GoldDim)
+                            .border(1.dp, OtoColors.Gold.copy(alpha = 0.65f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Outlined.Star,
                             contentDescription = "İtibar",
-                            tint = OtoColors.TextPrimary,
+                            tint = OtoColors.Gold,
                             modifier = Modifier.size(13.dp)
                         )
                     }
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = "$repScore",
                         style = tnumStyle(
-                            MaterialTheme.typography.titleMedium.copy(
+                            MaterialTheme.typography.titleSmall.copy(
                                 color = OtoColors.TextPrimary,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
+                                fontSize = 14.sp
                             )
-                        )
+                        ),
+                        maxLines = 1
                     )
                 }
             }
 
-            // Right yellow day pill (replaces paywall kontor button)
+            Spacer(Modifier.width(6.dp))
+
+            // Right yellow day pill
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(OtoColors.Gold)
                     .then(if (onEndDay != null) Modifier.clickable { onEndDay() } else Modifier)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
                     Icons.Outlined.NightsStay,
                     contentDescription = "Günü Bitir",
                     tint = OtoColors.Asphalt,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = "Gün ${save.day}",
@@ -149,7 +177,8 @@ fun TopHudBar(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
                         )
-                    )
+                    ),
+                    maxLines = 1
                 )
             }
         }

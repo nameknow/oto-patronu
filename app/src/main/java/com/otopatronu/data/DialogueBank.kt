@@ -83,6 +83,7 @@ object DialogueBank {
         if (car == null) {
             return QuestionAnswer("Araç hakkında bildiğim her şeyi ilana yazdım.", false)
         }
+        val revealed = com.otopatronu.engine.InspectionEngine.effectiveRevealedFlaws(car)
         val hasChassisFlaw = car.hiddenFlaws.contains(HiddenFlawType.SASE_ISLEMLI)
         val hasKmFlaw = car.hiddenFlaws.contains(HiddenFlawType.KM_DUSURULMUS)
         val hasGearFlaw = car.hiddenFlaws.contains(HiddenFlawType.SANZIMAN_ARIZASI)
@@ -90,7 +91,7 @@ object DialogueBank {
 
         return when (questionKey) {
             "boya" -> when {
-                car.inspected && hasChassisFlaw -> QuestionAnswer(
+                HiddenFlawType.SASE_ISLEMLI in revealed -> QuestionAnswer(
                     "Şey... sadece garajdan çıkarken hafif sürttü sanıyordum, eksper şase dedi demek!",
                     caughtLie = true,
                     lieDetail = "Şase işlemi gizlenmişti"
@@ -105,7 +106,7 @@ object DialogueBank {
                 )
             }
             "km" -> when {
-                car.inspected && hasKmFlaw -> QuestionAnswer(
+                HiddenFlawType.KM_DUSURULMUS in revealed -> QuestionAnswer(
                     "Ben aldığımda böyleydi vallahi, benden önceki sahibi oynamış olabilir...",
                     caughtLie = true,
                     lieDetail = "Kilometre düşürülmüş çıktı"
@@ -120,7 +121,7 @@ object DialogueBank {
                 )
             }
             "mekanik" -> when {
-                car.inspected && hasGearFlaw -> QuestionAnswer(
+                HiddenFlawType.SANZIMAN_ARIZASI in revealed -> QuestionAnswer(
                     "Geçişlerde bazen hafif vuruntu yapıyordu doğru, fiyattan düşelim o zaman.",
                     caughtLie = true,
                     lieDetail = "Şanzıman arızası saklanmıştı"

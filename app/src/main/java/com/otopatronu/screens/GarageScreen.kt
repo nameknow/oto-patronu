@@ -141,26 +141,35 @@ fun GarageScreen(
                                 OutlinedButton(
                                     onClick = { onInspectOwned(car.uid) },
                                     modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(brush = SolidColor(OtoColors.Border)),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("Eksper", color = OtoColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                    Text("Eksper", color = OtoColors.TextPrimary, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = { onOpenWorkshop(car.uid) },
                                     modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(brush = SolidColor(OtoColors.Gold)),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("Sanayi", color = OtoColors.Gold, style = MaterialTheme.typography.labelMedium)
+                                    Text("Sanayi", color = OtoColors.Gold, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                                 }
                                 Button(
                                     onClick = { onOpenSellSheet(car.uid) },
                                     modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Emerald, contentColor = OtoColors.Asphalt),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text(if (offers > 0) "Teklif ($offers)" else "Satış", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                    Text(
+                                        text = if (offers > 0) "Teklif ($offers)" else "Satış",
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }

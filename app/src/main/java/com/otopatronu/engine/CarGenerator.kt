@@ -171,7 +171,9 @@ object CarGenerator {
         inspected = true,
         disclosedKm = car.actualKm,
         disclosedTramer = car.actualTramer,
-        disclosedParts = car.actualParts
+        disclosedParts = car.actualParts,
+        revealedFlaws = car.hiddenFlaws.distinct(),
+        revealedStories = car.storyTags.distinct()
     )
 
     fun generateDailyListings(

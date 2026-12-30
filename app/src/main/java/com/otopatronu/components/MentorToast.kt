@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.otopatronu.data.CarAssetRegistry
+import com.otopatronu.data.rememberAsyncEmbeddedAsset
 import com.otopatronu.theme.OtoColors
 
 @Composable
@@ -41,10 +42,7 @@ fun MentorToast(
     onAction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val avatarBitmap = remember {
-        CarAssetRegistry.loadEmbeddedAsset(context, CarAssetRegistry.MENTOR_NECMI_ASSET_KEY)
-    }
+    val avatarBitmap = rememberAsyncEmbeddedAsset(CarAssetRegistry.MENTOR_NECMI_ASSET_KEY)
 
     Row(
         modifier = modifier

@@ -147,9 +147,12 @@ fun MarketScreen(
                         text = label,
                         style = MaterialTheme.typography.labelMedium.copy(
                             color = if (selected) OtoColors.TextPrimary else OtoColors.TextMuted,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 11.sp
                         ),
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
             }

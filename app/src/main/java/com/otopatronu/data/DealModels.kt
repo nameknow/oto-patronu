@@ -203,10 +203,24 @@ data class DailyRecapSummary(
     val salesCount: Int,
     val salesProfit: Long,
     val netChange: Long,
-    val eventHeadline: String
+    val eventHeadline: String,
+    val weeklyTaxExpense: Long = 0L,
+    val disputeExpense: Long = 0L
 )
 
 data class HapticSignal(
     val id: Long,
     val strong: Boolean = false
+)
+
+enum class SoundEvent {
+    CLICK,
+    DEAL_SUCCESS,
+    INSPECTION_ALERT,
+    ERROR
+}
+
+data class SoundSignal(
+    val id: Long,
+    val event: SoundEvent
 )

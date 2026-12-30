@@ -1,7 +1,6 @@
 package com.otopatronu.engine
 
 import com.otopatronu.data.CarInstance
-import com.otopatronu.data.ClaimTopic
 import com.otopatronu.data.HiddenFlawType
 import com.otopatronu.data.InspectionCheck
 import com.otopatronu.data.MarketEvent
@@ -44,6 +43,19 @@ data class ProInspectionResult(
 )
 
 object InspectionEngine {
+    fun effectiveRevealedFlaws(car: CarInstance): List<HiddenFlawType> =
+        if (car.inspected) (car.revealedFlaws + car.hiddenFlaws).distinct()
+        else car.revealedFlaws.distinct()
+
+    fun isKmVerified(car: CarInstance): Boolean =
+        car.inspected || InspectionCheck.OBD in car.checksDone || car.proPackage != null
+
+    fun isTramerVerified(car: CarInstance): Boolean =
+        car.inspected ||
+            InspectionCheck.EVRAK in car.checksDone ||
+            car.proPackage == ProInspectionPackage.TAM ||
+            car.proPackage == ProInspectionPackage.PREMIUM
+
     fun isCheckUnlocked(
         check: InspectionCheck,
         ownedEquipment: Set<String>,
@@ -139,7 +151,12 @@ object InspectionEngine {
         return when (zone) {
             in ClaimEngine.outerZones -> InspectionCheck.BOYA_OLCER in car.checksDone ||
                 car.proPackage == ProInspectionPackage.TEMEL ||
-                InspectionCheck.GOZ in car.checksDone
+                (InspectionCheck.GOZ in car.checksDone &&
+                    (car.disclosedParts[zone] ?: PartCondition.ORIJINAL) in setOf(
+                        PartCondition.BOYALI,
+                        PartCondition.DEGISEN,
+                        PartCondition.ISLEMLI
+                    ))
             PartZone.MOTOR -> InspectionCheck.MOTOR_DINLE in car.checksDone
             PartZone.SANZIMAN -> InspectionCheck.TEST_SURUSU in car.checksDone
             PartZone.SASE -> InspectionCheck.LIFT in car.checksDone
@@ -152,157 +169,11 @@ object InspectionEngine {
         check: InspectionCheck,
         ownedEquipment: Set<String>,
         unlockedSkills: Set<String>
-    ): StepwiseCheckResult {
-        val car = listing.car
-        if (check in car.checksDone) {
-            return StepwiseCheckResult(listing, "${check.label} zaten yapıldı.", false)
-        }
-        val updatedParts = car.disclosedParts.toMutableMap()
-        var disclosedKm = car.disclosedKm
-        var disclosedTramer = car.disclosedTramer
-        val revealedStories = car.revealedStories.toMutableSet()
-        val verifiedTopics = mutableSetOf<ClaimTopic>()
-        val findings = mutableListOf<String>()
-        val hasEndoskop = "endoskop" in ownedEquipment
-        val hasBoyaGozu = "boya_gozu" in unlockedSkills
-        val hasHikayeAvcisi = "hikaye_avcisi" in unlockedSkills
-
-        when (check) {
-            InspectionCheck.GOZ -> {
-                ClaimEngine.outerZones.forEach { z ->
-                    val actual = car.actualParts[z] ?: PartCondition.ORIJINAL
-                    if (actual in setOf(PartCondition.BOYALI, PartCondition.DEGISEN, PartCondition.ISLEMLI) || hasBoyaGozu) {
-                        updatedParts[z] = actual
-                    }
-                }
-                val diffCount = ClaimEngine.outerZones.count { updatedParts[it] != PartCondition.ORIJINAL }
-                findings.add(if (diffCount == 0) "Dış kaporta temiz görünüyor." else "$diffCount dış panelde işlem/boya izi görüldü.")
-                if (hasBoyaGozu) verifiedTopics.add(ClaimTopic.BOYA_KAPORTA)
-            }
-            InspectionCheck.MOTOR_DINLE -> {
-                val actualMotor = car.actualParts[PartZone.MOTOR] ?: PartCondition.ORIJINAL
-                updatedParts[PartZone.MOTOR] = actualMotor
-                if (hasEndoskop) {
-                    updatedParts[PartZone.SANZIMAN] = car.actualParts[PartZone.SANZIMAN] ?: PartCondition.ORIJINAL
-                }
-                verifiedTopics.add(ClaimTopic.MOTOR)
-                findings.add("Motor durumu: ${actualMotor.label}.")
-            }
-            InspectionCheck.BOYA_OLCER -> {
-                ClaimEngine.outerZones.forEach { z ->
-                    updatedParts[z] = car.actualParts[z] ?: PartCondition.ORIJINAL
-                }
-                verifiedTopics.add(ClaimTopic.BOYA_KAPORTA)
-                val painted = ClaimEngine.outerZones.count { updatedParts[it] != PartCondition.ORIJINAL }
-                findings.add("Mikron ölçümü tamamlandı: $painted panelde boya/değişen var.")
-            }
-            InspectionCheck.OBD -> {
-                disclosedKm = car.actualKm
-                verifiedTopics.add(ClaimTopic.KM)
-                val kmTampered = car.hiddenFlaws.contains(HiddenFlawType.KM_DUSURULMUS)
-                findings.add(
-                    if (kmTampered) "OBD uyarısı: KM düşürülmüş! Gerçek: ${car.actualKm} km."
-                    else "OBD temiz: KM orijinal (${car.actualKm} km)."
-                )
-            }
-            InspectionCheck.TEST_SURUSU -> {
-                val gear = car.actualParts[PartZone.SANZIMAN] ?: PartCondition.ORIJINAL
-                updatedParts[PartZone.SANZIMAN] = gear
-                verifiedTopics.add(ClaimTopic.MOTOR)
-                findings.add(
-                    if (car.hiddenFlaws.contains(HiddenFlawType.SANZIMAN_ARIZASI) || gear != PartCondition.ORIJINAL) {
-                        "Sürüşte şanzıman geçiş sorunu tespit edildi!"
-                    } else "Test sürüşü dengeli, şanzıman ve frenler sağlıklı."
-                )
-            }
-            InspectionCheck.LIFT -> {
-                val chassis = car.actualParts[PartZone.SASE] ?: PartCondition.ORIJINAL
-                updatedParts[PartZone.SASE] = chassis
-                verifiedTopics.add(ClaimTopic.BOYA_KAPORTA)
-                findings.add(
-                    if (chassis != PartCondition.ORIJINAL) "DİKKAT: Liftte şase işlemi tespit edildi!"
-                    else "Alt takım ve şase kolları orijinal."
-                )
-            }
-            InspectionCheck.EVRAK -> {
-                disclosedTramer = car.actualTramer
-                revealedStories.addAll(car.storyTags)
-                verifiedTopics.add(ClaimTopic.TRAMER)
-                verifiedTopics.add(ClaimTopic.GECMIS)
-                findings.add("Resmî sorgu tamam: Tramer ve araç geçmişi açıldı.")
-            }
-        }
-        if (hasHikayeAvcisi && car.storyTags.isNotEmpty()) {
-            revealedStories.add(car.storyTags.first())
-        }
-
-        val eval = ClaimEngine.evaluateClaims(listing.claims, verifiedTopics)
-        val nextCar = car.copy(
-            disclosedKm = disclosedKm,
-            disclosedTramer = disclosedTramer,
-            disclosedParts = updatedParts,
-            revealedStories = revealedStories.toList(),
-            checksDone = car.checksDone + check,
-            inspected = car.inspected || (verifiedTopics.size >= 4)
-        )
-        val nextListing = listing.copy(car = nextCar, claims = eval.updatedClaims)
-        val lieSuffix = if (eval.newlyCaughtLies.isNotEmpty()) {
-            " Satıcının ${eval.newlyCaughtLies.size} beyanı YALAN çıktı!"
-        } else ""
-        return StepwiseCheckResult(nextListing, findings.joinToString(" ") + lieSuffix, eval.newlyCaughtLies.isNotEmpty())
-    }
+    ): StepwiseCheckResult = InspectionRunner.runStepwiseCheck(listing, check, ownedEquipment, unlockedSkills)
 
     fun runProInspection(
         listing: MarketListing,
         pkg: ProInspectionPackage,
         activeEvent: MarketEvent?
-    ): ProInspectionResult {
-        val car = listing.car
-        val fee = packageFee(car, pkg, activeEvent)
-        val sellerPays = ClaimEngine.sellerPaysProInspection(pkg, listing.claims)
-        val coveredTopics = ClaimEngine.topicsCoveredByPackage(pkg)
-        val eval = ClaimEngine.evaluateClaims(listing.claims, coveredTopics)
-
-        val updatedParts = car.disclosedParts.toMutableMap()
-        when (pkg) {
-            ProInspectionPackage.TEMEL -> {
-                ClaimEngine.outerZones.forEach { z -> updatedParts[z] = car.actualParts[z] ?: PartCondition.ORIJINAL }
-            }
-            ProInspectionPackage.TAM, ProInspectionPackage.PREMIUM -> {
-                updatedParts.putAll(car.actualParts)
-            }
-        }
-        val nextTramer = if (pkg == ProInspectionPackage.TEMEL) car.disclosedTramer else car.actualTramer
-        val nextStories = when (pkg) {
-            ProInspectionPackage.PREMIUM -> car.storyTags
-            ProInspectionPackage.TAM -> (car.revealedStories + car.storyTags.take(1)).distinct()
-            ProInspectionPackage.TEMEL -> car.revealedStories
-        }
-        val nextCar = car.copy(
-            disclosedKm = car.actualKm,
-            disclosedTramer = nextTramer,
-            disclosedParts = updatedParts,
-            revealedStories = nextStories,
-            proPackage = pkg,
-            inspected = pkg != ProInspectionPackage.TEMEL || car.inspected
-        )
-        val nextListing = listing.copy(
-            car = nextCar,
-            claims = eval.updatedClaims,
-            proLieBonus = listing.proLieBonus || sellerPays
-        )
-        val totalLies = eval.updatedClaims.count { it.status == com.otopatronu.data.ClaimStatus.LIE }
-        val summary = if (sellerPays) {
-            "Sözünü Tutma Kuralı! Satıcının beyanı yalan çıktı — ${pkg.label} ücretini satıcı ödedi ve pazarlık kozu açıldı!"
-        } else {
-            "${pkg.label} tamamlandı. Güven %${confidencePercent(nextCar)} seviyesine yükseldi."
-        }
-        return ProInspectionResult(
-            updatedListing = nextListing,
-            playerPaidFee = if (sellerPays) 0L else fee,
-            sellerPaidByLieRule = sellerPays,
-            caughtLieCount = totalLies,
-            summary = summary
-        )
-    }
+    ): ProInspectionResult = InspectionRunner.runProInspection(listing, pkg, activeEvent)
 }

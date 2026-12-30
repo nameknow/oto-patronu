@@ -52,11 +52,14 @@ fun StepwiseInspectionSheet(
     unlockedSkills: Set<String>,
     onRunCheck: (InspectionCheck) -> Unit,
     onRunProPackage: (ProInspectionPackage) -> Unit,
+    onProceedToNegotiation: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val car = listing.car
     val conf = InspectionEngine.confidencePercent(car)
+    val revealedFlaws = InspectionEngine.effectiveRevealedFlaws(car)
+    val hasAnyInspection = car.inspected || car.checksDone.isNotEmpty() || car.proPackage != null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -76,11 +79,34 @@ fun StepwiseInspectionSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Aracı İncele", style = MaterialTheme.typography.titleLarge)
                     Text("${car.year} ${car.brand} ${car.model}", style = MaterialTheme.typography.bodySmall)
                 }
                 StatusTag("Güven %$conf", OtoColors.Gold, OtoColors.GoldDim)
+            }
+
+            if (revealedFlaws.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(OtoColors.CrimsonDim.copy(alpha = 0.6f))
+                        .border(1.dp, OtoColors.Crimson, RoundedCornerShape(10.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Tespit Edilen Kusurlar (Pazarlık Kozu)",
+                        style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Crimson, fontWeight = FontWeight.Bold)
+                    )
+                    revealedFlaws.forEach { flaw ->
+                        Text(
+                            text = "- ${flaw.label}",
+                            style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextPrimary)
+                        )
+                    }
+                }
             }
 
             Text(
@@ -188,6 +214,20 @@ fun StepwiseInspectionSheet(
                             style = tnumStyle(MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold))
                         )
                     }
+                }
+            }
+
+            if (hasAnyInspection && onProceedToNegotiation != null) {
+                Button(
+                    onClick = onProceedToNegotiation,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (revealedFlaws.isNotEmpty()) "Bulgularla Pazarlığa Geç (${revealedFlaws.size} Koz)" else "Pazarlığa Geç",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                    )
                 }
             }
             Spacer(Modifier.height(16.dp))

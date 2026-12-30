@@ -90,6 +90,12 @@ fun DailyRecapSheet(
                 if (recap.loanExpense > 0L) {
                     RecapRow("Kredi Taksitleri", "-${MoneyFormat.tl(recap.loanExpense)}", OtoColors.Crimson)
                 }
+                if (recap.weeklyTaxExpense > 0L) {
+                    RecapRow("Haftalık Gelir Vergisi", "-${MoneyFormat.tl(recap.weeklyTaxExpense)}", OtoColors.Crimson)
+                }
+                if (recap.disputeExpense > 0L) {
+                    RecapRow("İade / Tazminat Gideri", "-${MoneyFormat.tl(recap.disputeExpense)}", OtoColors.Crimson)
+                }
             }
 
             Row(
