@@ -115,10 +115,15 @@ fun AuctionScreen(
         ) {
             Column {
                 Text("En Yüksek Teklif", style = MaterialTheme.typography.labelSmall)
-                Text(
-                    text = MoneyFormat.tl(auction.currentBid),
-                    style = tnumStyle(MaterialTheme.typography.headlineMedium.copy(color = OtoColors.Gold))
-                )
+                androidx.compose.animation.AnimatedContent(
+                    targetState = auction.currentBid,
+                    label = "auction_bid"
+                ) { bid ->
+                    Text(
+                        text = MoneyFormat.tl(bid),
+                        style = tnumStyle(MaterialTheme.typography.headlineMedium.copy(color = OtoColors.Gold))
+                    )
+                }
                 Text("Teklif sahibi: ${auction.highestBidder}", style = MaterialTheme.typography.bodySmall)
             }
             Column(horizontalAlignment = Alignment.End) {

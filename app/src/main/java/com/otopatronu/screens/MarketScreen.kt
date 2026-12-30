@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -43,8 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.otopatronu.components.CarCard
 import com.otopatronu.components.SariSiteListingCard
+import com.otopatronu.components.rememberNowMs
 import com.otopatronu.data.GameSaveState
-import com.otopatronu.data.MarketChannelTab
 import com.otopatronu.data.VehicleSegment
 import com.otopatronu.data.VipOrder
 import com.otopatronu.theme.OtoColors
@@ -52,33 +51,34 @@ import com.otopatronu.theme.OtoColors
 @Composable
 fun MarketScreen(
     save: GameSaveState,
-    selectedChannel: MarketChannelTab,
     favorites: Set<String>,
     onToggleFavorite: (String) -> Unit,
-    onSelectChannel: (MarketChannelTab) -> Unit,
     onScanMarket: () -> Unit,
     onInspectListing: (String) -> Unit,
-    onBuyInstant: (String) -> Unit,
+    onCallSeller: (String) -> Unit,
     onNegotiateListing: (String) -> Unit,
-    onStartAuction: () -> Unit,
+    onCancelMeeting: (String) -> Unit,
     onFulfillVip: (VipOrder, String) -> Unit,
     onOpenSellSheet: (String) -> Unit
 ) {
-    var topSegment by remember { mutableIntStateOf(0) } // 0: Ilanlar, 1: Ilanlarim, 2: VIP
-    var activeFilter by remember { mutableStateOf("TUMU") } // TUMU, TAKIP, UST
+    var topSegment by remember { mutableIntStateOf(0) } // 0: Ilanlar, 1: Gorusmeler, 2: Ilanlarim, 3: VIP
+    var activeFilter by remember { mutableStateOf("TUMU") }
     var sortAscending by remember { mutableStateOf(true) }
+    val nowMs by rememberNowMs()
 
+    val meetings = remember(save.listings) { save.listings.filter { it.scheduled } }
     val filteredListings = remember(save.listings, activeFilter, sortAscending, favorites) {
         val base = when (activeFilter) {
             "TAKIP" -> save.listings.filter { favorites.contains(it.id) }
             "UST" -> save.listings.filter { it.car.segment in setOf(VehicleSegment.SUV, VehicleSegment.SPOR_LUKS) }
             else -> save.listings
         }
-        if (sortAscending) base.sortedBy { it.askingPrice } else base.sortedByDescending { it.askingPrice }
+        val sorted = if (sortAscending) base.sortedBy { it.askingPrice } else base.sortedByDescending { it.askingPrice }
+        sorted.sortedByDescending { it.isFlash } // Flash deals stay on top
     }
 
     Column(modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt)) {
-        // Iconic Yellow sarisite.com Header Banner
+        // Yellow sarisite.com Header
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -89,19 +89,11 @@ fun MarketScreen(
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "sarısite.com",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        color = OtoColors.Asphalt,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 22.sp
-                    )
+                    style = MaterialTheme.typography.headlineMedium.copy(color = OtoColors.Asphalt, fontWeight = FontWeight.Black, fontSize = 22.sp)
                 )
                 Text(
                     text = "memleketin yarısı burada",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = OtoColors.Asphalt.copy(alpha = 0.78f),
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp
-                    ),
+                    style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.Asphalt.copy(alpha = 0.78f), fontWeight = FontWeight.Medium, fontSize = 12.sp),
                     modifier = Modifier.padding(bottom = 3.dp)
                 )
             }
@@ -116,10 +108,7 @@ fun MarketScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Outlined.Radar, contentDescription = null, tint = OtoColors.Asphalt, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Piyasayı Tara",
-                        style = MaterialTheme.typography.labelLarge.copy(color = OtoColors.Asphalt, fontWeight = FontWeight.Bold)
-                    )
+                    Text("Piyasayı Tara", style = MaterialTheme.typography.labelLarge.copy(color = OtoColors.Asphalt, fontWeight = FontWeight.Bold))
                 }
                 Text(
                     text = "Ücretsiz · ${save.listings.size} aktif ilan",
@@ -128,7 +117,13 @@ fun MarketScreen(
             }
         }
 
-        // 3-Way Segmented Control (Ilanlar | Ilanlarim | VIP)
+        // 4-Way Segmented Control: Ilanlar | Gorusmeler | Ilanlarim | VIP
+        val tabs = listOf(
+            "İlanlar",
+            if (meetings.isEmpty()) "Görüşmeler" else "Görüşme (${meetings.size})",
+            "İlanlarım",
+            "VIP"
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,7 +132,7 @@ fun MarketScreen(
                 .background(OtoColors.Surface)
                 .padding(3.dp)
         ) {
-            listOf("İlanlar", "İlanlarım", "VIP Sipariş").forEachIndexed { idx, label ->
+            tabs.forEachIndexed { idx, label ->
                 val selected = topSegment == idx
                 Box(
                     modifier = Modifier
@@ -150,10 +145,11 @@ fun MarketScreen(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        style = MaterialTheme.typography.labelMedium.copy(
                             color = if (selected) OtoColors.TextPrimary else OtoColors.TextMuted,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
+                        ),
+                        maxLines = 1
                     )
                 }
             }
@@ -161,7 +157,6 @@ fun MarketScreen(
 
         when (topSegment) {
             0 -> {
-                // Filter Chips Row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -178,47 +173,41 @@ fun MarketScreen(
                         icon = Icons.Outlined.SwapVert
                     ) { sortAscending = !sortAscending }
                 }
-
                 Spacer(Modifier.height(6.dp))
-
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (filteredListings.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(OtoColors.Surface)
-                                    .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
-                                    .padding(24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Bu filtrede ilan yok. 'Piyasayı Tara' ile yeni güne geçebilirsin.",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
+                        item { EmptyMarketCard("Bu filtrede ilan yok. 'Piyasayı Tara' ile yeni güne geçebilirsin.") }
                     } else {
                         items(filteredListings, key = { it.id }) { listing ->
                             SariSiteListingCard(
                                 listing = listing,
                                 currentDay = save.day,
+                                season = save.season,
+                                activeEvent = save.activeEvent,
+                                nowMs = nowMs,
                                 isFavorite = favorites.contains(listing.id),
                                 onToggleFavorite = { onToggleFavorite(listing.id) },
                                 onOpenDetail = { onInspectListing(listing.id) },
-                                onCallSeller = { onNegotiateListing(listing.id) }
+                                onCallSeller = { onCallSeller(listing.id) }
                             )
                         }
                     }
                 }
             }
 
-            1 -> {
+            1 -> MeetingsPane(
+                meetings = meetings,
+                onInspect = onInspectListing,
+                onNegotiate = onNegotiateListing,
+                onCall = onCallSeller,
+                onCancelMeeting = onCancelMeeting
+            )
+
+            2 -> {
                 val myListed = save.inventory.filter { it.isListedForSale }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -226,19 +215,7 @@ fun MarketScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (myListed.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(OtoColors.Surface)
-                                    .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
-                                    .padding(24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("Aktif satış ilanın yok. Garaj sekmesinden araçlarını ilana çıkarabilirsin.", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+                        item { EmptyMarketCard("Aktif satış ilanın yok. Garaj sekmesinden araçlarını ilana çıkarabilirsin.") }
                     } else {
                         items(myListed, key = { it.uid }) { car ->
                             val offers = save.buyerOffers.count { it.carUid == car.uid }
@@ -255,10 +232,23 @@ fun MarketScreen(
                 }
             }
 
-            else -> {
-                VipOrdersPane(save = save, onFulfillVip = onFulfillVip)
-            }
+            else -> VipOrdersPane(save = save, onFulfillVip = onFulfillVip)
         }
+    }
+}
+
+@Composable
+private fun EmptyMarketCard(text: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(OtoColors.Surface)
+            .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -280,12 +270,7 @@ private fun FilterPill(
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) OtoColors.Asphalt else OtoColors.TextPrimary,
-                modifier = Modifier.size(14.dp)
-            )
+            Icon(icon, contentDescription = null, tint = if (selected) OtoColors.Asphalt else OtoColors.TextPrimary, modifier = Modifier.size(14.dp))
         }
         Text(
             text = text,

@@ -48,6 +48,8 @@ fun CareerScreen(
     onOpenBranch: () -> Unit,
     onBuyFleetUnit: () -> Unit,
     onRestoreSnapshot: (Int) -> Unit,
+    onExportBackup: () -> String,
+    onImportBackup: (String) -> Unit,
     onResetCareer: () -> Unit
 ) {
     val nextTier = CareerProgression.nextTier(save.tier)
@@ -161,8 +163,30 @@ fun CareerScreen(
             }
         }
 
-        // 5-day SQLite snapshot recovery
+        // 5-day SQLite snapshot recovery + JSON SAF Backup
         item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        val json = onExportBackup()
+                        ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+            }
+            val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        if (!text.isNullOrBlank()) onImportBackup(text)
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -171,7 +195,7 @@ fun CareerScreen(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("YEREL YEDEKLER (SON 5 GÜN)", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Gold))
+                Text("YEREL YEDEKLER & JSON AKTARIM", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Gold))
                 if (snapshotDays.isEmpty()) {
                     Text("Henüz gün sonu yedeği yok.", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -186,6 +210,24 @@ fun CareerScreen(
                                 Text("G$day", style = tnumStyle(MaterialTheme.typography.labelSmall.copy(color = OtoColors.TextPrimary)))
                             }
                         }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("oto_patronu_gun_${save.day}.json") },
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Gold))
+                    ) {
+                        Text("JSON Dışa Aktar", style = MaterialTheme.typography.labelSmall.copy(color = OtoColors.Gold))
+                    }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Cyan))
+                    ) {
+                        Text("JSON İçe Aktar", style = MaterialTheme.typography.labelSmall.copy(color = OtoColors.Cyan))
                     }
                 }
                 Spacer(Modifier.height(2.dp))

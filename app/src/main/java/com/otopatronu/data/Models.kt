@@ -14,37 +14,22 @@ enum class VehicleSegment(val label: String, val shortLabel: String) {
 
 @Serializable
 enum class VehicleBodyStyle(val label: String) {
-    KLASIK_KUTU("Klasik Kutu"),
-    KLASIK_YUVARLAK("Klasik Retro"),
-    HATCHBACK_ESKI("Klasik Hatchback"),
-    HATCHBACK_YENI("Modern Hatchback"),
-    HATCHBACK_SPOR("Hot-Hatch"),
-    SEDAN_KOMPAKT("Kompakt Sedan"),
-    SEDAN_AILE("Aile Sedan"),
-    SEDAN_EXEC("Makam Sedan"),
-    SUV_CROSSOVER("Şehir Crossover"),
-    SUV_COMPACT("Kompakt SUV"),
-    SUV_LUX("Lüks SUV"),
-    PANELVAN_KOMPAKT("Kompakt Panelvan"),
-    PANELVAN("Panelvan"),
-    PIKAP("Pikap"),
-    COUPE("Spor Coupe"),
-    SUPERCAR("Süper Spor")
+    KLASIK_KUTU("Klasik Kutu"), KLASIK_YUVARLAK("Klasik Retro"),
+    HATCHBACK_ESKI("Klasik Hatchback"), HATCHBACK_YENI("Modern Hatchback"), HATCHBACK_SPOR("Hot-Hatch"),
+    SEDAN_KOMPAKT("Kompakt Sedan"), SEDAN_AILE("Aile Sedan"), SEDAN_EXEC("Makam Sedan"),
+    SUV_CROSSOVER("Şehir Crossover"), SUV_COMPACT("Kompakt SUV"), SUV_LUX("Lüks SUV"),
+    PANELVAN_KOMPAKT("Kompakt Panelvan"), PANELVAN("Panelvan"), PIKAP("Pikap"),
+    COUPE("Spor Coupe"), SUPERCAR("Süper Spor")
 }
 
 @Serializable
 enum class FuelType(val label: String) {
-    BENZIN("Benzin"),
-    DIZEL("Dizel"),
-    LPG("Benzin/LPG"),
-    HIBRIT("Hibrit"),
-    ELEKTRIK("Elektrik")
+    BENZIN("Benzin"), DIZEL("Dizel"), LPG("Benzin/LPG"), HIBRIT("Hibrit"), ELEKTRIK("Elektrik")
 }
 
 @Serializable
 enum class TransmissionType(val label: String) {
-    MANUEL("Manuel"),
-    OTOMATIK("Otomatik")
+    MANUEL("Manuel"), OTOMATIK("Otomatik")
 }
 
 @Serializable
@@ -193,7 +178,15 @@ data class CarInstance(
     val consignmentCommission: Long = 0L,
     val channel: AcquisitionChannel = AcquisitionChannel.OTO_PAZARI,
     val acquiredDay: Int = 1,
-    val hiddenFlawDisclosedOnSale: Boolean = true
+    val hiddenFlawDisclosedOnSale: Boolean = true,
+    val storyTags: List<CarStoryTag> = emptyList(),
+    val revealedStories: List<CarStoryTag> = emptyList(),
+    val checksDone: List<InspectionCheck> = emptyList(),
+    val proPackage: ProInspectionPackage? = null,
+    val insightPoints: Int = 0,
+    val expensesSpent: Long = 0L,
+    val transitUntilMs: Long = 0L,
+    val workshopUntilMs: Long = 0L
 )
 
 @Serializable
@@ -204,7 +197,21 @@ data class MarketListing(
     val sellerName: String,
     val archetype: SellerArchetype,
     val expiresOnDay: Int,
-    val note: String
+    val note: String,
+    val title: String = "",
+    val description: String = "",
+    val persona: PersonaType = PersonaType.PAZARLIKCI_DAYI,
+    val claims: List<SellerClaim> = emptyList(),
+    val isFlash: Boolean = false,
+    val flashExpiresAtMs: Long = 0L,
+    val sellerPatience: Int = 100,
+    val scheduled: Boolean = false,
+    val callLog: List<CallMessage> = emptyList(),
+    val askedTopics: List<CallTopic> = emptyList(),
+    val talkUsed: Boolean = false,
+    val callBlocked: Boolean = false,
+    val isNew: Boolean = false,
+    val proLieBonus: Boolean = false
 )
 
 @Serializable
@@ -228,7 +235,12 @@ data class BuyerOffer(
     val buyerName: String,
     val archetype: SellerArchetype,
     val offerPrice: Long,
-    val expiresOnDay: Int
+    val expiresOnDay: Int,
+    val persona: PersonaType = PersonaType.AILE_BABASI,
+    val tradeInCar: CarInstance? = null,
+    val tradeInValue: Long = 0L,
+    val cashTopUp: Long = 0L,
+    val isRivalBulk: Boolean = false
 )
 
 @Serializable
@@ -308,7 +320,9 @@ data class GameSaveState(
     val newsFeed: List<String> = emptyList(),
     val crisisActive: Boolean = false,
     val ethicsScore: Int = 100,
-    val nextIdCounter: Long = 1L
+    val nextIdCounter: Long = 1L,
+    val todaySalesProfit: Long = 0L,
+    val todaySalesCount: Int = 0
 )
 
 enum class NavTab(val label: String) {

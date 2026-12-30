@@ -39,7 +39,11 @@ data class NegotiationSession(
     val bluffUsed: Boolean = false,
     val caughtLieCount: Int = 0,
     val carSnapshot: CarInstance? = null,
-    val history: List<NegotiationTurn> = emptyList()
+    val history: List<NegotiationTurn> = emptyList(),
+    val teaUsed: Boolean = false,
+    val evidenceCount: Int = 0,
+    val evidenceUsed: Boolean = false,
+    val proEvidenceBonus: Boolean = false
 )
 
 object NegotiationEngine {
@@ -47,7 +51,10 @@ object NegotiationEngine {
         val repBonus = ((reputation - 3.0).coerceAtLeast(0.0) * 0.015)
         val flex = (listing.archetype.flexibility + repBonus).coerceAtMost(0.26)
         val minPrice = ((listing.askingPrice * (1.0 - flex)) / 1_000.0).roundToLong() * 1_000L
-        val flaws = if (listing.car.inspected) buildFlawArguments(listing.car, listing.askingPrice, listing.archetype) else emptyList()
+        val flaws = if (listing.car.inspected || listing.car.checksDone.isNotEmpty()) {
+            buildFlawArguments(listing.car, listing.askingPrice, listing.archetype)
+        } else emptyList()
+        val caughtLies = ClaimEngine.caughtLieCount(listing)
 
         return NegotiationSession(
             mode = NegotiationMode.BUY,
@@ -59,10 +66,12 @@ object NegotiationEngine {
             anchorPrice = listing.askingPrice,
             walkAwayPrice = minPrice.coerceAtLeast(EconomyEngine.MIN_CAR_VALUE),
             currentCounter = listing.askingPrice,
-            patience = listing.archetype.basePatience,
-            maxPatience = listing.archetype.basePatience,
+            patience = listing.sellerPatience.coerceIn(30, 100),
+            maxPatience = listing.archetype.basePatience.coerceAtLeast(listing.sellerPatience),
             availableFlaws = flaws,
             carSnapshot = listing.car,
+            evidenceCount = caughtLies,
+            proEvidenceBonus = listing.proLieBonus,
             history = listOf(NegotiationTurn(listing.sellerName, DialogueBank.buyGreeting(listing.archetype), listing.askingPrice))
         )
     }
@@ -103,6 +112,12 @@ object NegotiationEngine {
 
     fun attemptBluff(session: NegotiationSession): NegotiationSession =
         NegotiationTactics.attemptBluff(session)
+
+    fun drinkTea(session: NegotiationSession): NegotiationSession =
+        NegotiationTactics.drinkTea(session)
+
+    fun presentEvidence(session: NegotiationSession): NegotiationSession =
+        NegotiationTactics.presentEvidence(session)
 
     fun presentFlaw(session: NegotiationSession, flawKey: String): NegotiationSession {
         if (session.mode != NegotiationMode.BUY || session.status != NegotiationStatus.ACTIVE) return session

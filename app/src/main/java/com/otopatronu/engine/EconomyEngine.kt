@@ -173,9 +173,12 @@ object EconomyEngine {
         val seasonMult = seasonMultiplier(car.segment, car.fuel, season)
         val eventSegMult = activeEvent?.segmentMultipliers?.get(car.segment) ?: 1.0
         val eventFuelMult = activeEvent?.fuelMultipliers?.get(car.fuel) ?: 1.0
+        val storyMult = CarStoryEngine.valueMultiplier(
+            if (useDisclosedOnly) car.revealedStories else car.storyTags
+        )
 
         val raw = basePrice * ageFactor * kmFactor * bodyFactor * tramerFactor *
-            careFactor * certFactor * modFactor * seasonMult * eventSegMult * eventFuelMult
+            careFactor * certFactor * modFactor * seasonMult * eventSegMult * eventFuelMult * storyMult
 
         if (raw.isNaN() || raw.isInfinite()) return MIN_CAR_VALUE
         val rounded = (raw / 1_000.0).roundToLong() * 1_000L

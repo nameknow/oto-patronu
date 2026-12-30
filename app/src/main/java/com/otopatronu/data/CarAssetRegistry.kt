@@ -127,7 +127,8 @@ fun CarPhotoBox(
     car: CarInstance,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    showColorBadge: Boolean = false
+    showColorBadge: Boolean = false,
+    colorBadgeAlignment: Alignment = Alignment.TopStart
 ) {
     val context = LocalContext.current
     val style = remember(car.specId, car.segment) { CarAssetRegistry.bodyStyleFor(car) }
@@ -176,7 +177,7 @@ fun CarPhotoBox(
                 colorHex = car.colorHex,
                 colorName = car.colorName,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(colorBadgeAlignment)
                     .padding(5.dp)
             )
         }

@@ -12,41 +12,51 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 import kotlin.random.Random
 
-data class GameUiState(
-    val isLoading: Boolean = true,
-    val save: GameSaveState = GameSaveState(),
-    val activeTab: NavTab = NavTab.GALERI,
-    val marketChannel: MarketChannelTab = MarketChannelTab.OTO_PAZARI,
-    val inspectingCarId: String? = null,
-    val inspectingListingId: String? = null,
-    val sellingCarId: String? = null,
-    val selectedWorkshopCarId: String? = null,
-    val activeNegotiation: NegotiationSession? = null,
-    val activeAuction: AuctionState? = null,
-    val snapshotDays: List<Int> = emptyList(),
-    val statusBanner: String? = null
-)
-
 class GameStateHolder(private val database: GameDatabase) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rng = Random(System.currentTimeMillis())
     private val _uiState = MutableStateFlow(GameUiState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
+    private val ticker = LiveMarketTicker(scope, intervalMs = 17_000L) { runLiveTick() }
+
+    private val listingCalls = ListingCallDelegate(
+        getUi = { _uiState.value },
+        updateUi = { block -> _uiState.update(block) },
+        persist = { s, snap, banner, sale -> persistAndApply(s, snap, banner, sale) },
+        haptic = { strong -> triggerHaptic(strong) }
+    )
+
+    private val careerActions = CareerActionDelegate(
+        getUi = { _uiState.value },
+        updateUi = { block -> _uiState.update(block) },
+        persist = { s, snap, banner, sale -> persistAndApply(s, snap, banner, sale) },
+        haptic = { strong -> triggerHaptic(strong) },
+        rng = rng
+    )
 
     init {
         scope.launch {
             val loaded = runCatching { database.loadState() }.getOrNull()
             val snaps = runCatching { database.listSnapshotDays() }.getOrDefault(emptyList())
+            val sales = runCatching { database.loadSalesHistory() }.getOrDefault(emptyList())
+            val normalized = loaded?.let { s ->
+                s.copy(listings = s.listings.map { if (it.title.isBlank()) ListingFactory.enrich(it) else it })
+            }
             _uiState.update {
                 it.copy(
                     isLoading = false,
-                    save = loaded ?: GameSaveState(initialized = false),
-                    selectedWorkshopCarId = loaded?.inventory?.firstOrNull()?.uid,
-                    snapshotDays = snaps
+                    save = normalized ?: GameSaveState(initialized = false),
+                    selectedWorkshopCarId = normalized?.inventory?.firstOrNull()?.uid,
+                    snapshotDays = snaps,
+                    salesHistory = sales
                 )
             }
         }
     }
+
+    fun setAppForeground(inForeground: Boolean) = ticker.setForeground(inForeground)
+    fun syncProgression(equipment: Set<String>, skills: Set<String>) =
+        _uiState.update { it.copy(ownedEquipment = equipment, unlockedSkills = skills) }
 
     fun startNewCareer(playerName: String, galleryName: String) =
         persistAndApply(GameDayProcessor.createInitialState(playerName, galleryName, rng), true, "Kariyer başladı. İlk fırsatlar SarıSite'de.")
@@ -58,17 +68,40 @@ class GameStateHolder(private val database: GameDatabase) {
 
     fun selectMarketChannel(channel: MarketChannelTab) = _uiState.update { it.copy(marketChannel = channel) }
     fun clearBanner() = _uiState.update { it.copy(statusBanner = null) }
-    fun openListingDetail(listingId: String) = _uiState.update { it.copy(inspectingListingId = listingId, inspectingCarId = null) }
+    fun dismissLiveNotification() = _uiState.update { it.copy(liveNotification = null) }
+    fun dismissDailyRecap() = _uiState.update { it.copy(dailyRecap = null) }
+    fun openListingDetail(listingId: String) = _uiState.update { it.copy(inspectingListingId = listingId, inspectingCarId = null, liveNotification = null) }
     fun openOwnedInspection(carUid: String) = _uiState.update { it.copy(inspectingCarId = carUid, inspectingListingId = null) }
-    fun closeInspection() = _uiState.update { it.copy(inspectingCarId = null, inspectingListingId = null) }
-    fun openSellSheet(carUid: String) = _uiState.update { it.copy(sellingCarId = carUid) }
+    fun closeInspection() = _uiState.update { it.copy(inspectingCarId = null, inspectingListingId = null, inspectionSheetListingId = null) }
+    fun openStepwiseInspection(listingId: String) = _uiState.update { it.copy(inspectionSheetListingId = listingId) }
+    fun closeStepwiseInspection() = _uiState.update { it.copy(inspectionSheetListingId = null) }
+    fun openSellSheet(carUid: String) = _uiState.update { it.copy(sellingCarId = carUid, liveNotification = null) }
     fun closeSellSheet() = _uiState.update { it.copy(sellingCarId = null) }
     fun selectWorkshopCar(carUid: String) = _uiState.update { it.copy(selectedWorkshopCarId = carUid) }
 
+    fun openSellerCall(listingId: String) = listingCalls.openCall(listingId)
+    fun closeSellerCall() = _uiState.update { it.copy(callingListingId = null) }
+    fun askSellerCallTopic(listingId: String, topic: CallTopic) = listingCalls.askTopic(listingId, topic)
+    fun sendSellerTalk(listingId: String, option: TalkOption) = listingCalls.sendTalk(listingId, option)
+    fun scheduleMeeting(listingId: String) = listingCalls.scheduleMeeting(listingId)
+    fun cancelMeeting(listingId: String) = listingCalls.cancelMeeting(listingId)
+    fun runStepwiseCheck(listingId: String, check: InspectionCheck) = listingCalls.runStepwiseCheck(listingId, check)
+    fun runProInspection(listingId: String, pkg: ProInspectionPackage) = listingCalls.runProInspection(listingId, pkg)
+    fun performInspectionOnListing(listingId: String) = listingCalls.runProInspection(listingId, ProInspectionPackage.TAM)
+
+    fun performInspectionOnOwned(carUid: String) {
+        val state = _uiState.value.save
+        val car = state.inventory.firstOrNull { it.uid == carUid } ?: return
+        if (car.inspected) return
+        if (state.cash < car.inspectionFee) return showBanner("Ekspertiz ücreti için nakit yetersiz.")
+        val inspected = CarGenerator.inspectCar(car).copy(revealedStories = car.storyTags, expensesSpent = car.expensesSpent + car.inspectionFee)
+        persistAndApply(state.copy(cash = state.cash - car.inspectionFee, inventory = state.inventory.map { if (it.uid == carUid) inspected else it }), false, "Araç ekspertizi tamamlandı.")
+        triggerHaptic(false)
+    }
+
     fun spendCash(amount: Long, successBanner: String): Boolean {
         val state = _uiState.value.save
-        if (amount <= 0L) return false
-        if (state.cash < amount) {
+        if (amount <= 0L || state.cash < amount) {
             showBanner("Bu işlem için yeterli nakit yok.")
             return false
         }
@@ -76,113 +109,82 @@ class GameStateHolder(private val database: GameDatabase) {
         return true
     }
 
-    fun performInspectionOnListing(listingId: String) {
-        val state = _uiState.value.save
-        val listing = state.listings.firstOrNull { it.id == listingId } ?: return
-        if (!listing.car.canInspect || listing.car.inspected) return
-        if (state.cash < listing.car.inspectionFee) return showBanner("Ekspertiz için yeterli nakit yok.")
-        val inspected = CarGenerator.inspectCar(listing.car)
-        val updated = state.listings.map { if (it.id == listingId) it.copy(car = inspected) else it }
-        val note = if (inspected.hiddenFlaws.isNotEmpty()) "${inspected.hiddenFlaws.size} gizli kusur tespit edildi!" else "Gizli kusur bulunmadı, tertemiz."
-        persistAndApply(state.copy(cash = state.cash - listing.car.inspectionFee, listings = updated), false, "Ekspertiz tamamlandı: $note")
-    }
-
-    fun performInspectionOnOwned(carUid: String) {
-        val state = _uiState.value.save
-        val car = state.inventory.firstOrNull { it.uid == carUid } ?: return
-        if (car.inspected) return
-        if (state.cash < car.inspectionFee) return showBanner("Ekspertiz ücreti için nakit yetersiz.")
-        val inspected = CarGenerator.inspectCar(car)
-        persistAndApply(state.copy(cash = state.cash - car.inspectionFee, inventory = state.inventory.map { if (it.uid == carUid) inspected else it }), false, "Araç ekspertizi tamamlandı.")
-    }
-
     fun startBuyNegotiation(listingId: String) {
         val state = _uiState.value.save
         if (state.inventory.size >= state.tier.capacity) return showBanner("Galeri kapasitesi dolu. Önce araç sat veya kademe atla.")
         val listing = state.listings.firstOrNull { it.id == listingId } ?: return
-        _uiState.update { it.copy(activeNegotiation = NegotiationEngine.startBuySession(listing, state.reputation), inspectingListingId = null) }
+        _uiState.update { it.copy(activeNegotiation = NegotiationEngine.startBuySession(listing, state.reputation), inspectingListingId = null, callingListingId = null) }
     }
 
     fun buyListingInstant(listingId: String) {
-        val state = _uiState.value.save
-        if (state.inventory.size >= state.tier.capacity) return showBanner("Galeri kapasitesi dolu.")
-        val listing = state.listings.firstOrNull { it.id == listingId } ?: return
-        if (state.cash < listing.askingPrice) return showBanner("Bu araç için nakit yetersiz.")
-        completeBuy(state, listing.id, listing.askingPrice)
+        val ui = _uiState.value
+        if (ui.save.inventory.size >= ui.save.tier.capacity) return showBanner("Galeri kapasitesi dolu.")
+        val listing = ui.save.listings.firstOrNull { it.id == listingId } ?: return
+        val res = DealActions.executeBuy(ui.save, listing.id, listing.askingPrice, "cekici" in ui.ownedEquipment, System.currentTimeMillis())
+            ?: return showBanner("Toplam alış maliyeti için nakit yetersiz.")
+        persistAndApply(res.nextState, false, res.banner)
+        _uiState.update { it.copy(inspectingListingId = null, selectedWorkshopCarId = it.selectedWorkshopCarId ?: res.newCarUid) }
+        triggerHaptic(true)
     }
 
     fun startSellNegotiation(carUid: String, offerId: String, hideFlaws: Boolean) {
         val state = _uiState.value.save
         val car = state.inventory.firstOrNull { it.uid == carUid } ?: return
         val offer = state.buyerOffers.firstOrNull { it.id == offerId } ?: return
+        if (offer.tradeInCar != null) return showBanner("Takas teklifleri doğrudan kabul edilir.")
         _uiState.update { it.copy(activeNegotiation = NegotiationEngine.startSellSession(car, offer, state.reputation, hideFlaws), sellingCarId = null) }
     }
 
     fun acceptSellOfferInstant(carUid: String, offerId: String, hideFlaws: Boolean) {
         val state = _uiState.value.save
+        val car = state.inventory.firstOrNull { it.uid == carUid } ?: return
         val offer = state.buyerOffers.firstOrNull { it.id == offerId } ?: return
-        completeSell(state, carUid, offer.id, offer.offerPrice, hideFlaws)
+        if (offer.tradeInCar != null) {
+            val res = TradeInEngine.executeTradeIn(state, car, offer) ?: return showBanner("Takas için garaj kapasitesi uygun değil.")
+            persistAndApply(res.nextState, false, res.summary, newSale = res.saleRecord)
+            _uiState.update { it.copy(sellingCarId = null) }
+            triggerHaptic(true)
+            return
+        }
+        val res = DealActions.executeSell(state, carUid, offer.id, offer.offerPrice, hideFlaws, rng) ?: return
+        persistAndApply(res.nextState, false, res.banner, newSale = res.saleRecord)
+        _uiState.update { it.copy(sellingCarId = null) }
+        triggerHaptic(true)
     }
 
     fun askNegotiationQuestion(key: String) = _uiState.update { it.copy(activeNegotiation = it.activeNegotiation?.let { s -> NegotiationEngine.askQuestion(s, key) }) }
     fun attemptNegotiationBluff() = updateNegotiation { NegotiationEngine.attemptBluff(it) }
+    fun drinkNegotiationTea() = updateNegotiation { NegotiationEngine.drinkTea(it) }
+    fun presentNegotiationEvidence() { updateNegotiation { NegotiationEngine.presentEvidence(it) }; triggerHaptic(true) }
     fun presentNegotiationFlaw(key: String) = _uiState.update { it.copy(activeNegotiation = it.activeNegotiation?.let { s -> NegotiationEngine.presentFlaw(s, key) }) }
     fun presentNegotiationStrength(key: String) = _uiState.update { it.copy(activeNegotiation = it.activeNegotiation?.let { s -> NegotiationEngine.presentStrength(s, key) }) }
     fun submitNegotiationOffer(amount: Long) = updateNegotiation { NegotiationEngine.submitOffer(it, amount) }
     fun acceptCurrentNegotiation() = updateNegotiation { NegotiationEngine.acceptCurrent(it) }
     fun closeNegotiation() = _uiState.update { it.copy(activeNegotiation = null) }
 
+    fun confirmBuyDeal() {
+        val ui = _uiState.value
+        val session = ui.activeNegotiation ?: return
+        if (session.mode != NegotiationMode.BUY || session.status != NegotiationStatus.ACCEPTED) return
+        val res = DealActions.executeBuy(ui.save, session.targetId, session.currentCounter, "cekici" in ui.ownedEquipment, System.currentTimeMillis())
+            ?: return showBanner("Toplam maliyet (noter/vergi/çekici dahil) için nakit yetersiz.")
+        persistAndApply(res.nextState, false, res.banner)
+        _uiState.update { it.copy(activeNegotiation = null, selectedWorkshopCarId = it.selectedWorkshopCarId ?: res.newCarUid) }
+        triggerHaptic(true)
+    }
+
     private fun updateNegotiation(transform: (NegotiationSession) -> NegotiationSession) {
         val current = _uiState.value.activeNegotiation ?: return
         val updated = transform(current)
         _uiState.update { it.copy(activeNegotiation = updated) }
-        if (updated.status == NegotiationStatus.ACCEPTED) {
-            val state = _uiState.value.save
-            if (updated.mode == NegotiationMode.BUY) {
-                if (state.cash < updated.currentCounter) return showBanner("Anlaşılan tutar için nakit yetersiz.")
-                completeBuy(state, updated.targetId, updated.currentCounter)
-            } else {
-                completeSell(state, updated.carUid, updated.targetId, updated.currentCounter, updated.hideFlawsOnSale)
-            }
+        if (updated.status == NegotiationStatus.ACCEPTED && updated.mode == NegotiationMode.SELL) {
+            val res = DealActions.executeSell(_uiState.value.save, updated.carUid, updated.targetId, updated.currentCounter, updated.hideFlawsOnSale, rng)
+            if (res != null) persistAndApply(res.nextState, false, res.banner, newSale = res.saleRecord)
             _uiState.update { it.copy(activeNegotiation = null) }
+            triggerHaptic(true)
         } else if (updated.status == NegotiationStatus.WALKED_AWAY && updated.mode == NegotiationMode.SELL) {
             persistAndApply(_uiState.value.save.copy(buyerOffers = _uiState.value.save.buyerOffers.filterNot { it.id == updated.targetId }), false, "Alıcı pazarlıktan çekildi.")
         }
-    }
-
-    private fun completeBuy(state: GameSaveState, listingId: String, paidPrice: Long) {
-        val listing = state.listings.firstOrNull { it.id == listingId } ?: return
-        val fair = EconomyEngine.calculateFairMarketValue(listing.car, state.season, state.activeEvent, !listing.car.inspected)
-        val car = listing.car.copy(purchasePrice = paidPrice, listingPrice = fair, acquiredDay = state.day)
-        val banner = if (!car.inspected && car.hiddenFlaws.isNotEmpty()) {
-            "Satın alındı! Dikkat: Ekspertizsiz araçta ${car.hiddenFlaws.size} gizli kusur riski var."
-        } else "${car.brand} ${car.model} garaja eklendi."
-        persistAndApply(state.copy(cash = state.cash - paidPrice, inventory = state.inventory + car, listings = state.listings.filterNot { it.id == listingId }), false, banner)
-        _uiState.update { it.copy(inspectingListingId = null, selectedWorkshopCarId = it.selectedWorkshopCarId ?: car.uid) }
-    }
-
-    private fun completeSell(state: GameSaveState, carUid: String, offerId: String, salePrice: Long, hideFlaws: Boolean) {
-        val car = state.inventory.firstOrNull { it.uid == carUid } ?: return
-        val proceeds = if (car.isConsignment) car.consignmentCommission else salePrice
-        val profit = if (car.isConsignment) car.consignmentCommission else (salePrice - car.purchasePrice)
-        val newDisputes = state.pendingDisputes.toMutableList()
-        var repDelta = if (profit >= 0L) 0.05 else 0.01
-        val ethicsDelta = if (hideFlaws && car.hiddenFlaws.isNotEmpty()) -8 else 2
-        if (hideFlaws && car.hiddenFlaws.isNotEmpty()) {
-            val worst = car.hiddenFlaws.maxBy { it.severity }
-            newDisputes.add(PendingDispute("dp_${state.nextIdCounter}", "${car.brand} ${car.model}", state.day + 2 + rng.nextInt(3), ((salePrice * 0.16) / 1_000.0).roundToLong() * 1_000L, 0.35, worst.label))
-            repDelta -= 0.05
-        } else repDelta += 0.03
-
-        val next = state.copy(
-            cash = state.cash + proceeds, reputation = (state.reputation + repDelta).coerceIn(1.0, 5.0),
-            ethicsScore = (state.ethicsScore + ethicsDelta).coerceIn(0, 100), totalSalesCount = state.totalSalesCount + 1,
-            totalProfit = state.totalProfit + profit, weeklyProfitAccumulator = state.weeklyProfitAccumulator + profit.coerceAtLeast(0L),
-            inventory = state.inventory.filterNot { it.uid == carUid }, buyerOffers = state.buyerOffers.filterNot { it.carUid == carUid || it.id == offerId },
-            pendingDisputes = newDisputes, nextIdCounter = state.nextIdCounter + 1L
-        )
-        persistAndApply(next, false, "Satış tamamlandı: ${car.brand} ${car.model}")
-        _uiState.update { it.copy(sellingCarId = null) }
     }
 
     fun listCarForSale(carUid: String, price: Long, hideFlaws: Boolean) {
@@ -193,21 +195,28 @@ class GameStateHolder(private val database: GameDatabase) {
         persistAndApply(state.copy(inventory = updated), false, "Araç SarıSite'de ilana çıkarıldı.")
     }
 
-    fun fulfillVipOrder(order: VipOrder, carUid: String) {
+    fun expressCompleteLogistics(carUid: String) {
         val state = _uiState.value.save
+        val now = System.currentTimeMillis()
         val car = state.inventory.firstOrNull { it.uid == carUid } ?: return
-        val fair = EconomyEngine.calculateFairMarketValue(car, state.season, state.activeEvent)
-        val payout = ((fair * order.payoutMultiplier) / 1_000.0).roundToLong() * 1_000L + order.bonusCash
-        val profit = payout - car.purchasePrice
-        persistAndApply(
-            state.copy(
-                cash = state.cash + payout, reputation = (state.reputation + 0.12).coerceIn(1.0, 5.0),
-                totalSalesCount = state.totalSalesCount + 1, totalProfit = state.totalProfit + profit,
-                weeklyProfitAccumulator = state.weeklyProfitAccumulator + profit.coerceAtLeast(0L),
-                inventory = state.inventory.filterNot { it.uid == carUid }, vipOrders = state.vipOrders.filterNot { it.id == order.id },
-                buyerOffers = state.buyerOffers.filterNot { it.carUid == carUid }
-            ), false, "VIP sipariş teslim edildi (+${order.bonusCash} TL prim)."
+        val inTransit = LogisticsEngine.isInTransit(car, now)
+        val inWorkshop = LogisticsEngine.isInWorkshop(car, now)
+        if (!inTransit && !inWorkshop) return
+        val fee = if (inTransit) LogisticsEngine.EXPRESS_TRANSIT_FEE else LogisticsEngine.EXPRESS_WORKSHOP_FEE
+        if (state.cash < fee) return showBanner("Ekspres hizmet için yeterli nakit yok.")
+        val nextCar = car.copy(
+            transitUntilMs = if (inTransit) 0L else car.transitUntilMs,
+            workshopUntilMs = if (!inTransit && inWorkshop) 0L else car.workshopUntilMs,
+            expensesSpent = car.expensesSpent + fee
         )
+        persistAndApply(state.copy(cash = state.cash - fee, inventory = state.inventory.map { if (it.uid == carUid) nextCar else it }), false, if (inTransit) "Ekspres çekici ile araç hemen galeride!" else "Ekspres usta mesaisiyle işlem tamamlandı!")
+        triggerHaptic(false)
+    }
+
+    fun fulfillVipOrder(order: VipOrder, carUid: String) {
+        val res = DealActions.executeVipSale(_uiState.value.save, order, carUid) ?: return
+        persistAndApply(res.nextState, false, res.banner, newSale = res.saleRecord)
+        triggerHaptic(true)
     }
 
     fun applyWorkshopMod(carUid: String, mod: CarModType, extraDiscount: Double = 0.0) {
@@ -217,27 +226,9 @@ class GameStateHolder(private val database: GameDatabase) {
         if (!quote.available) return
         val finalCost = ((quote.cost * (1.0 - extraDiscount.coerceIn(0.0, 0.25))) / 500.0).roundToLong() * 500L
         if (state.cash < finalCost) return showBanner("Sanayi işlemi için nakit yetersiz.")
-        val updatedCar = applyModMutation(car, mod)
-        val note = if (extraDiscount > 0.0) "${mod.label} (%10 takım indirimiyle) uygulandı." else "${mod.label} uygulandı."
-        persistAndApply(state.copy(cash = state.cash - finalCost, inventory = state.inventory.map { if (it.uid == carUid) updatedCar else it }), false, note)
-    }
-
-    private fun applyModMutation(car: CarInstance, mod: CarModType): CarInstance = when (mod) {
-        CarModType.DETAYLI_TEMIZLIK -> car.copy(cleaningLevel = 100, appliedMods = car.appliedMods + mod)
-        CarModType.GOCUK_DUZELTME -> {
-            val p = car.actualParts.mapValues { (z, c) -> if (c == PartCondition.LOKAL_BOYALI && z !in setOf(PartZone.SASE, PartZone.MOTOR, PartZone.SANZIMAN)) PartCondition.ORIJINAL else c }
-            car.copy(actualParts = p, disclosedParts = p, appliedMods = car.appliedMods + mod)
-        }
-        CarModType.BOYA_KAPORTA -> {
-            val p = car.actualParts.mapValues { (z, c) -> if (z !in setOf(PartZone.SASE, PartZone.MOTOR, PartZone.SANZIMAN) && c in setOf(PartCondition.BOYALI, PartCondition.DEGISEN)) PartCondition.LOKAL_BOYALI else c }
-            car.copy(actualParts = p, disclosedParts = p, appliedMods = car.appliedMods + mod)
-        }
-        CarModType.MOTOR_REVIZYON -> {
-            val p = car.actualParts.toMutableMap().apply { put(PartZone.MOTOR, PartCondition.ORIJINAL); put(PartZone.SANZIMAN, PartCondition.ORIJINAL) }
-            car.copy(mechanicalLevel = 98, actualParts = p, disclosedParts = p, hiddenFlaws = car.hiddenFlaws.filterNot { it == HiddenFlawType.SANZIMAN_ARIZASI }, appliedMods = car.appliedMods + mod)
-        }
-        CarModType.EKSPERTIZ_SERTIFIKA -> CarGenerator.inspectCar(car).copy(hasCertificate = true, appliedMods = car.appliedMods + mod)
-        CarModType.SPOR_PAKET -> car.copy(hasSportPackage = true, appliedMods = car.appliedMods + mod)
+        val updatedCar = DealActions.applyModMutation(car, mod, finalCost, System.currentTimeMillis())
+        val dur = LogisticsEngine.workshopDurationMs(mod)
+        persistAndApply(state.copy(cash = state.cash - finalCost, inventory = state.inventory.map { if (it.uid == carUid) updatedCar else it }), false, if (dur > 0L) "${mod.label} başladı (${dur / 1000} sn sürecek)." else "${mod.label} uygulandı.")
     }
 
     fun startNewAuction() {
@@ -253,6 +244,7 @@ class GameStateHolder(private val database: GameDatabase) {
         val current = _uiState.value.activeAuction ?: return
         val next = AuctionEngine.placeBid(current, increment, rng)
         _uiState.update { it.copy(activeAuction = next) }
+        triggerHaptic(next.status == AuctionStatus.WON)
         if (next.status == AuctionStatus.WON) {
             val state = _uiState.value.save
             val wonCar = next.car.copy(purchasePrice = next.currentBid, listingPrice = next.estimatedFairValue)
@@ -263,36 +255,44 @@ class GameStateHolder(private val database: GameDatabase) {
     fun readAuctionBluff() = _uiState.update { it.copy(activeAuction = it.activeAuction?.let(AuctionEngine::readBluff)) }
     fun passAuction() = _uiState.update { it.copy(activeAuction = it.activeAuction?.let(AuctionEngine::passAuction)) }
     fun closeAuction() = _uiState.update { it.copy(activeAuction = null) }
-    fun endDay() = persistAndApply(GameDayProcessor.advanceDay(_uiState.value.save, rng), true, "Yeni gün başladı. Piyasa güncellendi.")
 
-    fun upgradeTier() {
-        val state = _uiState.value.save
-        val next = CareerProgression.nextTier(state.tier) ?: return
-        if (!CareerProgression.canUpgrade(state)) return showBanner("Kademe şartları henüz sağlanmadı.")
-        persistAndApply(state.copy(cash = state.cash - next.upgradeCost, tier = next, newsFeed = (listOf("Yeni kademe: ${next.title}") + state.newsFeed).take(12)), true, "Tebrikler: ${next.title}")
+    fun endDay() {
+        val before = _uiState.value.save
+        val after = GameDayProcessor.advanceDay(before, rng)
+        persistAndApply(after, true, "Gün ${after.day} başladı.")
+        _uiState.update { it.copy(dailyRecap = DailyRecapBuilder.build(before, after), liveNotification = null) }
     }
 
-    fun takeLoan(offer: LoanOffer) = persistAndApply(CareerProgression.applyLoan(_uiState.value.save, offer), false, "${offer.label} hesabına yattı.")
+    fun upgradeTier() = careerActions.upgradeTier()
+    fun takeLoan(offer: LoanOffer) = careerActions.takeLoan(offer)
+    fun hireSalesAdvisor() = careerActions.hireSalesAdvisor()
+    fun openDistrictBranch() = careerActions.openDistrictBranch()
+    fun buyFleetUnit() = careerActions.buyFleetUnit()
+    fun resolveCrisis(option: CrisisOption) = careerActions.resolveCrisis(option)
 
-    fun hireSalesAdvisor() {
-        val state = _uiState.value.save
-        if (state.tier.level < 3 || state.cash < CareerProgression.SALES_ADVISOR_HIRE_COST) return showBanner("Danışman için nakit veya seviye yetersiz.")
-        persistAndApply(state.copy(cash = state.cash - CareerProgression.SALES_ADVISOR_HIRE_COST, staff = state.staff.copy(salesAdvisors = state.staff.salesAdvisors + 1)), false, "Satış danışmanı işe alındı.")
+    fun exportBackupJson(favorites: Set<String>): String {
+        val ui = _uiState.value
+        return BackupCodec.encode(ui.save, ui.salesHistory, ui.ownedEquipment, ui.unlockedSkills, favorites)
     }
 
-    fun openDistrictBranch() {
-        val state = _uiState.value.save
-        if (state.tier.level < 5 || state.cash < CareerProgression.BRANCH_COST) return showBanner("Şube için İmparatorluk seviyesi ve nakit gerekli.")
-        persistAndApply(state.copy(cash = state.cash - CareerProgression.BRANCH_COST, staff = state.staff.copy(branches = state.staff.branches + 1)), false, "Yeni ilçe şubesi açıldı.")
+    fun importBackupJson(raw: String, onRestoreProgress: (Set<String>, Set<String>, Set<String>) -> Unit) {
+        val backup = BackupCodec.decode(raw) ?: return showBanner("Geçersiz veya bozuk yedek dosyası.")
+        scope.launch {
+            database.saveStateTransaction(backup.save, saveDaySnapshot = true)
+            database.replaceSalesHistory(backup.salesHistory)
+            val snaps = runCatching { database.listSnapshotDays() }.getOrDefault(emptyList())
+            val eq = backup.ownedEquipment.toSet()
+            val sk = backup.unlockedSkills.toSet()
+            onRestoreProgress(eq, sk, backup.favorites.toSet())
+            _uiState.update {
+                it.copy(
+                    save = backup.save, salesHistory = backup.salesHistory, snapshotDays = snaps,
+                    ownedEquipment = eq, unlockedSkills = sk,
+                    statusBanner = "Kariyer yedeği geri yüklendi (Gün ${backup.save.day})."
+                )
+            }
+        }
     }
-
-    fun buyFleetUnit() {
-        val state = _uiState.value.save
-        if (state.tier.level < 5 || state.cash < CareerProgression.FLEET_UNIT_COST) return showBanner("Filo aracı için İmparatorluk seviyesi ve nakit gerekli.")
-        persistAndApply(state.copy(cash = state.cash - CareerProgression.FLEET_UNIT_COST, staff = state.staff.copy(fleetUnits = state.staff.fleetUnits + 1)), false, "Filo kiralama aracı eklendi.")
-    }
-
-    fun resolveCrisis(option: CrisisOption) = persistAndApply(CareerProgression.applyCrisisRescue(_uiState.value.save, option, rng), true, "${option.label} uygulandı.")
 
     fun restoreSnapshot(day: Int) {
         scope.launch {
@@ -309,20 +309,26 @@ class GameStateHolder(private val database: GameDatabase) {
         }
     }
 
+    private fun runLiveTick() {
+        val current = _uiState.value.save
+        val result = LiveMarketEngine.processTick(current, System.currentTimeMillis(), rng)
+        if (!result.changed) return
+        _uiState.update { it.copy(save = result.nextState, liveNotification = result.notifications.firstOrNull() ?: it.liveNotification) }
+        runCatching { database.saveStateTransaction(result.nextState, saveDaySnapshot = false) }
+    }
+
+    private fun triggerHaptic(strong: Boolean) = _uiState.update { it.copy(hapticSignal = HapticSignal(System.nanoTime(), strong)) }
     private fun showBanner(message: String) = _uiState.update { it.copy(statusBanner = message) }
 
-    private fun persistAndApply(nextSave: GameSaveState, saveSnapshot: Boolean, banner: String?) {
-        _uiState.update { it.copy(save = nextSave, statusBanner = banner) }
+    private fun persistAndApply(nextSave: GameSaveState, saveSnapshot: Boolean, banner: String?, newSale: SoldCarRecord? = null) {
+        _uiState.update {
+            it.copy(save = nextSave, statusBanner = banner, salesHistory = if (newSale != null) listOf(newSale) + it.salesHistory else it.salesHistory)
+        }
         scope.launch {
             try {
-                database.saveStateTransaction(nextSave, saveSnapshot)
-                if (saveSnapshot) {
-                    val snaps = database.listSnapshotDays()
-                    _uiState.update { it.copy(snapshotDays = snaps) }
-                }
-            } catch (_: Exception) {
-                showBanner("Yerel kayıt sırasında geçici hata oluştu.")
-            }
+                database.saveStateTransaction(nextSave, saveSnapshot, newSale)
+                if (saveSnapshot) _uiState.update { it.copy(snapshotDays = database.listSnapshotDays()) }
+            } catch (_: Exception) { showBanner("Yerel kayıt sırasında geçici hata oluştu.") }
         }
     }
 }
