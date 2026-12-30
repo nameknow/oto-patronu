@@ -34,14 +34,18 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Resolve Android SDK path
+        id: sdk
+        run: echo "sdk_dir=${ANDROID_HOME}" >> "${GITHUB_OUTPUT}"
+
       - name: Cache Android SDK 37.1 & Build-Tools 37.0.0
         id: android-sdk-cache
         uses: actions/cache@v4
         with:
           path: |
-            ${{ [invalid URL]_HOME }}/platforms/android-37.1
-            ${{ [invalid URL]_HOME }}/build-tools/37.0.0
-            ${{ [invalid URL]_HOME }}/licenses
+            ${{ steps.sdk.outputs.sdk_dir }}/platforms/android-37.1
+            ${{ steps.sdk.outputs.sdk_dir }}/build-tools/37.0.0
+            ${{ steps.sdk.outputs.sdk_dir }}/licenses
           key: android-sdk-37.1-bt-37.0.0-${{ runner.os }}
 
       - name: Ensure Android SDK 37.1 platform
@@ -79,12 +83,13 @@ jobs:
           else
             echo "tag=build-${GITHUB_RUN_NUMBER}" >> "${GITHUB_OUTPUT}"
           fi
+          echo "name=Oto Patronu APK (#${GITHUB_RUN_NUMBER})" >> "${GITHUB_OUTPUT}"
 
       - name: Publish GitHub Release
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.release_meta.outputs.tag }}
-          name: "Oto Patronu APK (#${{ [invalid URL]_number }})"
+          name: ${{ steps.release_meta.outputs.name }}
           body: "Otomatik derlenen %100 cevrimdisi, reklamsiz Oto Patronu Debug APK."
           files: dist/oto-patronu-debug.apk
