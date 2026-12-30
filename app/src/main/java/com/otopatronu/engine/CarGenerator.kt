@@ -6,6 +6,7 @@ import com.otopatronu.data.CarCatalog
 import com.otopatronu.data.CarInstance
 import com.otopatronu.data.CarSpec
 import com.otopatronu.data.CareerTier
+import com.otopatronu.data.DialogueBank
 import com.otopatronu.data.HiddenFlawType
 import com.otopatronu.data.MarketEvent
 import com.otopatronu.data.MarketListing
@@ -22,15 +23,22 @@ object CarGenerator {
     private val sellerNames = listOf(
         "Ahmet Yılmaz", "Mehmet Demir", "Murat Kaya", "Emre Şahin", "Serkan Aydın",
         "Burak Çelik", "Mustafa Arslan", "Halil Özdemir", "Cem Doğan", "Kerem Koç",
-        "Sinan Kılıç", "Volkan Aksoy", "Tolga Öztürk", "Oğuz Yıldız", "Tarık Güneş"
+        "Sinan Kılıç", "Volkan Aksoy", "Tolga Öztürk", "Oğuz Yıldız", "Tarık Güneş",
+        "Hüseyin Kara", "Ömer Faruk", "Uğur Yalçın", "Bülent Korkut", "Erdem Tunç",
+        "Kadir Şimşek", "Zafer Çetin", "İsmail Acar", "Recep Taş", "Metin Polat",
+        "Gürkan Eren", "Niyazi Usta", "Selçuk Baysal", "Tuncay Işık", "Fikret Soylu"
     )
     private val buyerNames = listOf(
         "Deniz Korkmaz", "Selim Karaca", "Onur Yavuz", "Gökhan Erdem", "Barış Tekin",
-        "Eren Polat", "Yusuf Aslan", "Fatih Bulut", "Alper Kurt", "Caner Şen"
+        "Eren Polat", "Yusuf Aslan", "Fatih Bulut", "Alper Kurt", "Caner Şen",
+        "Merve Akın", "Zeynep Çınar", "Elif Doğan", "Ayşe Yıldırım", "Berkay Öz",
+        "Hakan Turan", "Seda Koçak", "Cihan Gür", "İlker Bal", "Mert Can"
     )
     private val vipClients = listOf(
         "Kıyı İnşaat A.Ş.", "Nişantaşı Koleksiyoner", "Yıldız Lojistik Ltd.",
-        "Boğaz Holding Filo", "Ege Mimarlık Ofisi", "Kuzey Sağlık Grubu"
+        "Boğaz Holding Filo", "Ege Mimarlık Ofisi", "Kuzey Sağlık Grubu",
+        "Anadolu Enerji A.Ş.", "Düzce Oto Filo", "Pera Yatırım Danışmanlık",
+        "Marmara Turizm Taşımacılık", "Bosphorus Tech", "Toros Savunma Sanayi"
     )
 
     fun generateCar(
@@ -177,12 +185,12 @@ object CarGenerator {
         val pool = CarCatalog.forTier(tier).ifEmpty { CarCatalog.allSpecs }
         val result = mutableListOf<MarketListing>()
 
-        val bazaarCount = 6 + rng.nextInt(5) // 6..10
+        val bazaarCount = 7 + rng.nextInt(4) // 7..10
         repeat(bazaarCount) {
             val spec = pool[rng.nextInt(pool.size)]
             val car = generateCar(spec, AcquisitionChannel.OTO_PAZARI, day, season, activeEvent, idProvider, rng)
             val fair = EconomyEngine.calculateFairMarketValue(car, season, activeEvent, useDisclosedOnly = true)
-            val factor = 0.90 + rng.nextDouble() * 0.16
+            val factor = 0.89 + rng.nextDouble() * 0.17
             val asking = ((fair * factor) / 1_000.0).roundToLong().coerceAtLeast(80L) * 1_000L
             val archetype = SellerArchetype.entries[rng.nextInt(SellerArchetype.entries.size)]
             result.add(
@@ -193,14 +201,7 @@ object CarGenerator {
                     sellerName = sellerNames[rng.nextInt(sellerNames.size)],
                     archetype = archetype,
                     expiresOnDay = day + 1,
-                    note = when (archetype) {
-                        SellerArchetype.ACILCI -> "Taşınma nedeniyle acil satılık."
-                        SellerArchetype.TITIZ_MEMUR -> "İlk sahibinden, garajda muhafaza."
-                        SellerArchetype.USTA_ALSATCI -> "Takas ve ciddi teklife açık."
-                        SellerArchetype.PAZARLIKCI_DAYI -> "Pazarlık sünnettir, ölücüler aramasın."
-                        SellerArchetype.KOLEKSIYONCU -> "Orijinallik öncelikli satış."
-                        SellerArchetype.FILO_YONETICISI -> "Bakımları zamanında yapılmış kurumsal araç."
-                    }
+                    note = DialogueBank.listingNote(archetype, car, rng)
                 )
             )
         }
@@ -210,7 +211,7 @@ object CarGenerator {
             val spec = pool[rng.nextInt(pool.size)]
             val car = generateCar(spec, AcquisitionChannel.ICRA_BANKA, day, season, activeEvent, idProvider, rng)
             val fair = EconomyEngine.calculateFairMarketValue(car, season, activeEvent, useDisclosedOnly = true)
-            val discount = 0.65 + rng.nextDouble() * 0.15 // 20-35% below fair
+            val discount = 0.65 + rng.nextDouble() * 0.15
             val asking = ((fair * discount) / 1_000.0).roundToLong().coerceAtLeast(75L) * 1_000L
             result.add(
                 MarketListing(
@@ -240,7 +241,7 @@ object CarGenerator {
                     sellerName = sellerNames[rng.nextInt(sellerNames.size)],
                     archetype = SellerArchetype.ACILCI,
                     expiresOnDay = day,
-                    note = "Tek gün geçerli nakit ihtiyacı fırsatı."
+                    note = DialogueBank.listingNote(SellerArchetype.ACILCI, car, rng)
                 )
             )
         }

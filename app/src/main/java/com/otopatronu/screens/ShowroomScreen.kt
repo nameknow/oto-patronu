@@ -20,9 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material.icons.outlined.Nightlight
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,11 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otopatronu.components.CarCard
 import com.otopatronu.components.MoneyFormat
+import com.otopatronu.components.ShowroomStageBanner
 import com.otopatronu.data.GameSaveState
 import com.otopatronu.engine.CareerProgression
 import com.otopatronu.engine.EconomyEngine
 import com.otopatronu.theme.OtoColors
-import com.otopatronu.theme.tnumStyle
 
 @Composable
 fun ShowroomScreen(
@@ -59,74 +59,55 @@ fun ShowroomScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(OtoColors.Asphalt),
         contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(save.galleryName, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        text = "${save.tier.level}. ${save.tier.title}",
-                        style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.Gold)
-                    )
-                }
-                Button(
-                    onClick = onEndDay,
-                    shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
-                ) {
-                    Icon(Icons.Outlined.Nightlight, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Günü Bitir", style = MaterialTheme.typography.labelLarge.copy(color = OtoColors.Asphalt))
-                }
-            }
+            ShowroomStageBanner(
+                save = save,
+                dailyNet = dailyNet,
+                onEndDay = onEndDay
+            )
         }
 
-        // Daily net telemetry + active event
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(OtoColors.Surface, RoundedCornerShape(8.dp))
-                    .border(1.dp, OtoColors.Border, RoundedCornerShape(8.dp))
-                    .padding(12.dp)
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Gün Sonu Sabit Gider", style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        text = "${MoneyFormat.tlSigned(dailyNet)} / gün",
-                        style = tnumStyle(
-                            MaterialTheme.typography.labelLarge.copy(
-                                color = if (dailyNet >= 0L) OtoColors.Emerald else OtoColors.Crimson
+        if (save.pendingDisputes.isNotEmpty() || save.activeEvent != null) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(OtoColors.Surface, RoundedCornerShape(14.dp))
+                        .border(1.dp, OtoColors.Border, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (save.pendingDisputes.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Outlined.WarningAmber,
+                                contentDescription = null,
+                                tint = OtoColors.Crimson,
+                                modifier = Modifier.size(16.dp)
                             )
-                        )
-                    )
-                }
-                if (save.pendingDisputes.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Bekleyen ${save.pendingDisputes.size} tüketici uyuşmazlığı dosyası var.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.Crimson)
-                    )
-                }
-                save.activeEvent?.let { ev ->
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(
-                            Icons.Outlined.Newspaper,
-                            contentDescription = null,
-                            tint = OtoColors.Gold,
-                            modifier = Modifier.size(15.dp).padding(top = 2.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Column {
-                            Text(ev.title, style = MaterialTheme.typography.titleSmall.copy(color = OtoColors.TextPrimary))
-                            Text(ev.summary, style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Bekleyen ${save.pendingDisputes.size} tüketici uyuşmazlığı dosyası var.",
+                                style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.Crimson, fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
+                    save.activeEvent?.let { ev ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.Outlined.Newspaper,
+                                contentDescription = null,
+                                tint = OtoColors.Gold,
+                                modifier = Modifier.size(16.dp).padding(top = 2.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text("OTO POSTASI · ${ev.title}", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Gold))
+                                Spacer(Modifier.height(2.dp))
+                                Text(ev.summary, style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextSecondary))
+                            }
                         }
                     }
                 }
@@ -138,31 +119,31 @@ fun ShowroomScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(OtoColors.Surface, RoundedCornerShape(8.dp))
-                        .border(1.dp, OtoColors.Border, RoundedCornerShape(8.dp))
-                        .padding(24.dp),
+                        .background(OtoColors.Surface, RoundedCornerShape(16.dp))
+                        .border(1.dp, OtoColors.Border, RoundedCornerShape(16.dp))
+                        .padding(26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
                         Icons.Outlined.Storefront,
                         contentDescription = null,
-                        tint = OtoColors.TextMuted,
-                        modifier = Modifier.size(36.dp)
+                        tint = OtoColors.Gold,
+                        modifier = Modifier.size(42.dp)
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("Galeride araç yok", style = MaterialTheme.typography.titleMedium)
+                    Text("Galerin Henüz Boş", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Pazardan araç alıp ekspertiz ve bakım ile kâr marjını büyüt.",
+                        text = "Sarı Site ilanlarını tara, satıcıyı sorgula, ekspertizle yalanı yakala ve ilk kârlı aracını galeriye çek.",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = onGoToMarket,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
                     ) {
-                        Text("Pazara Git", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        Text("Fırsatları Keşfet", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                     }
                 }
             }
@@ -172,25 +153,25 @@ fun ShowroomScreen(
                 val offerCount = save.buyerOffers.count { it.carUid == car.uid }
                 val badgeText = when {
                     car.isConsignment -> "Konsinye"
-                    offerCount > 0 -> "$offerCount Teklif"
+                    offerCount > 0 -> "$offerCount Alıcı Teklifi"
                     car.isListedForSale -> "İlanda"
-                    else -> "Parkta"
+                    else -> "Showroomda"
                 }
                 val badgeColor = when {
                     offerCount > 0 -> OtoColors.Emerald
                     car.isConsignment -> OtoColors.Amber
                     car.isListedForSale -> OtoColors.Gold
-                    else -> OtoColors.TextSecondary
+                    else -> OtoColors.Cyan
                 }
                 val note = if (car.isConsignment) {
                     "Emanet satış komisyonu: ${MoneyFormat.tl(car.consignmentCommission)}"
                 } else {
-                    "Alış: ${MoneyFormat.tl(car.purchasePrice)}  ·  Temizlik %${car.cleaningLevel}  ·  Mekanik %${car.mechanicalLevel}"
+                    "Alış: ${MoneyFormat.tl(car.purchasePrice)} · Temizlik %${car.cleaningLevel} · Mekanik %${car.mechanicalLevel}"
                 }
 
                 CarCard(
                     car = car,
-                    priceLabel = if (car.isListedForSale) "İlan Fiyatı" else "Piyasa Değeri",
+                    priceLabel = if (car.isListedForSale) "İlan Fiyatı" else "Tahmini Değer",
                     priceValue = if (car.isListedForSale && car.listingPrice > 0L) car.listingPrice else fair,
                     badgeText = badgeText,
                     badgeColor = badgeColor,
@@ -199,8 +180,8 @@ fun ShowroomScreen(
                     actions = {
                         OutlinedButton(
                             onClick = { onOpenInspect(car.uid) },
-                            modifier = Modifier.weight(1f).height(36.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f).height(38.dp),
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Border))
                         ) {
@@ -210,8 +191,8 @@ fun ShowroomScreen(
                         }
                         OutlinedButton(
                             onClick = { onOpenWorkshop(car.uid) },
-                            modifier = Modifier.weight(1f).height(36.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f).height(38.dp),
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Border))
                         ) {
@@ -221,8 +202,8 @@ fun ShowroomScreen(
                         }
                         Button(
                             onClick = { onOpenSellSheet(car.uid) },
-                            modifier = Modifier.weight(1f).height(36.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f).height(38.dp),
+                            shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (offerCount > 0) OtoColors.Emerald else OtoColors.Gold,

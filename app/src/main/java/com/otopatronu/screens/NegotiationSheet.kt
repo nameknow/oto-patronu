@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,8 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,12 +32,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otopatronu.components.MoneyFormat
+import com.otopatronu.components.NegotiationChatLog
 import com.otopatronu.components.StatusTag
+import com.otopatronu.data.DialogueBank
 import com.otopatronu.engine.EconomyEngine
 import com.otopatronu.engine.NegotiationMode
 import com.otopatronu.engine.NegotiationSession
@@ -45,6 +54,8 @@ import kotlin.math.roundToLong
 @Composable
 fun NegotiationSheet(
     session: NegotiationSession,
+    onAskQuestion: (String) -> Unit,
+    onAttemptBluff: () -> Unit,
     onPresentFlaw: (String) -> Unit,
     onPresentStrength: (String) -> Unit,
     onSubmitOffer: (Long) -> Unit,
@@ -65,10 +76,21 @@ fun NegotiationSheet(
         label = "patience"
     )
     val patienceColor = when {
-        patienceRatio > 0.5f -> OtoColors.Emerald
-        patienceRatio > 0.25f -> OtoColors.Amber
+        patienceRatio > 0.55f -> OtoColors.Emerald
+        patienceRatio > 0.28f -> OtoColors.Amber
         else -> OtoColors.Crimson
     }
+    val moodLabel = when {
+        patienceRatio > 0.65f -> "Sıcakkanlı"
+        patienceRatio > 0.35f -> "Temkinli"
+        else -> "Gergin!"
+    }
+    val initials = session.counterpartyName
+        .split(" ")
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+        .ifEmpty { "ST" }
 
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -78,22 +100,31 @@ fun NegotiationSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(OtoColors.GoldDim)
+                        .border(1.5.dp, OtoColors.Gold, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(initials, style = MaterialTheme.typography.titleMedium.copy(color = OtoColors.Gold))
+                }
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(session.counterpartyName, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = if (session.mode == NegotiationMode.BUY) "Alım Pazarlığı" else "Satış Pazarlığı",
-                        style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Gold)
-                    )
-                    Text(session.carTitle, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "${session.counterpartyName} · ${session.archetype.label}",
-                        style = MaterialTheme.typography.bodySmall
+                        text = "${session.archetype.label} · ${session.carTitle}",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1
                     )
                 }
-                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                Column(horizontalAlignment = Alignment.End) {
                     Text("Masadaki Rakam", style = MaterialTheme.typography.labelSmall)
                     Text(
                         text = MoneyFormat.tl(session.currentCounter),
@@ -104,33 +135,57 @@ fun NegotiationSheet(
 
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Sabır", style = MaterialTheme.typography.labelSmall)
+                Text("Sabır · $moodLabel", style = MaterialTheme.typography.labelSmall.copy(color = patienceColor))
                 Text("${session.patience}/${session.maxPatience}", style = tnumStyle(MaterialTheme.typography.labelSmall.copy(color = patienceColor)))
             }
             Spacer(Modifier.height(4.dp))
             LinearProgressIndicator(
                 progress = { patienceRatio },
-                modifier = Modifier.fillMaxWidth().height(6.dp),
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
                 color = patienceColor,
                 trackColor = OtoColors.Border
             )
 
-            // Flaw or Strength arguments
-            if (session.mode == NegotiationMode.BUY && session.availableFlaws.isNotEmpty()) {
+            if (session.mode == NegotiationMode.BUY && session.status == NegotiationStatus.ACTIVE) {
                 Spacer(Modifier.height(12.dp))
-                Text("Kusuru Masaya Koy", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextSecondary))
+                Text("Satıcıya Sor (Çelişki / Yalan Yakala)", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Cyan))
                 Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DialogueBank.buyQuestions.forEach { q ->
+                        val asked = session.askedQuestions.contains(q.key)
+                        OutlinedButton(
+                            onClick = { onAskQuestion(q.key) },
+                            enabled = !asked,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            border = ButtonDefaults.outlinedButtonBorder(!asked).copy(
+                                brush = SolidColor(if (asked) OtoColors.Border else OtoColors.Cyan)
+                            )
+                        ) {
+                            Text(q.label, style = MaterialTheme.typography.labelMedium.copy(color = if (asked) OtoColors.TextMuted else OtoColors.Cyan))
+                        }
+                    }
+                }
+            }
+
+            if (session.mode == NegotiationMode.BUY && session.availableFlaws.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Ekspertiz Kanıtını Masaya Koy", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Amber))
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     session.availableFlaws.forEach { flaw ->
                         val used = session.usedFlawKeys.contains(flaw.key)
                         OutlinedButton(
                             onClick = { onPresentFlaw(flaw.key) },
                             enabled = !used && session.status == NegotiationStatus.ACTIVE,
-                            shape = RoundedCornerShape(6.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                             border = ButtonDefaults.outlinedButtonBorder(!used).copy(brush = SolidColor(if (used) OtoColors.Border else OtoColors.Amber))
                         ) {
                             Text(
@@ -141,20 +196,20 @@ fun NegotiationSheet(
                     }
                 }
             } else if (session.mode == NegotiationMode.SELL && session.availableStrengths.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text("Avantajı Vurgula", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.TextSecondary))
+                Spacer(Modifier.height(10.dp))
+                Text("Aracın Avantajını Vurgula", style = MaterialTheme.typography.labelMedium.copy(color = OtoColors.Emerald))
                 Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     session.availableStrengths.forEach { st ->
                         val used = session.usedStrengthKeys.contains(st.key)
                         OutlinedButton(
                             onClick = { onPresentStrength(st.key) },
                             enabled = !used && session.status == NegotiationStatus.ACTIVE,
-                            shape = RoundedCornerShape(6.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                             border = ButtonDefaults.outlinedButtonBorder(!used).copy(brush = SolidColor(if (used) OtoColors.Border else OtoColors.Emerald))
                         ) {
                             Text(
@@ -167,37 +222,14 @@ fun NegotiationSheet(
             }
 
             Spacer(Modifier.height(12.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(OtoColors.Asphalt, RoundedCornerShape(8.dp))
-                    .border(1.dp, OtoColors.Border, RoundedCornerShape(8.dp))
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                session.history.takeLast(4).forEach { turn ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            text = "${turn.speaker}: ${turn.message}",
-                            style = MaterialTheme.typography.bodySmall.copy(color = OtoColors.TextPrimary),
-                            modifier = Modifier.weight(1f)
-                        )
-                        turn.amount?.let {
-                            Text(
-                                text = MoneyFormat.tlCompact(it),
-                                style = tnumStyle(MaterialTheme.typography.labelSmall.copy(color = OtoColors.Gold))
-                            )
-                        }
-                    }
-                }
-            }
-
+            NegotiationChatLog(history = session.history)
             Spacer(Modifier.height(14.dp))
+
             if (session.status == NegotiationStatus.ACTIVE) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Teklifin", style = MaterialTheme.typography.labelLarge)
                     Text(
@@ -213,8 +245,8 @@ fun NegotiationSheet(
                                 val next = (((offerDraft * (1.0 + pct)) / 1_000.0).roundToLong() * 1_000L)
                                 offerDraft = next.coerceAtLeast(EconomyEngine.MIN_CAR_VALUE)
                             },
-                            modifier = Modifier.weight(1f).height(34.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f).height(36.dp),
+                            shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(0.dp),
                             border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Border))
                         ) {
@@ -226,16 +258,32 @@ fun NegotiationSheet(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onSubmitOffer(offerDraft) },
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.weight(1.2f).height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Gold, contentColor = OtoColors.Asphalt)
                     ) {
                         Text("Teklif Ver", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                     }
                     OutlinedButton(
+                        onClick = onAttemptBluff,
+                        enabled = !session.bluffUsed,
+                        modifier = Modifier.weight(0.9f).height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        border = ButtonDefaults.outlinedButtonBorder(!session.bluffUsed).copy(
+                            brush = SolidColor(if (session.bluffUsed) OtoColors.Border else OtoColors.Purple)
+                        )
+                    ) {
+                        Text(
+                            text = if (session.bluffUsed) "Blöf Bitti" else "Blöf Yap",
+                            style = MaterialTheme.typography.labelMedium.copy(color = if (session.bluffUsed) OtoColors.TextMuted else OtoColors.Purple)
+                        )
+                    }
+                    OutlinedButton(
                         onClick = onAcceptCurrent,
                         modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
                         border = ButtonDefaults.outlinedButtonBorder(true).copy(brush = SolidColor(OtoColors.Emerald))
                     ) {
                         Text("El Sıkış", style = MaterialTheme.typography.labelLarge.copy(color = OtoColors.Emerald))
@@ -249,8 +297,8 @@ fun NegotiationSheet(
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = onClose,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = OtoColors.Elevated, contentColor = OtoColors.TextPrimary)
                 ) {
                     Text("Kapat")

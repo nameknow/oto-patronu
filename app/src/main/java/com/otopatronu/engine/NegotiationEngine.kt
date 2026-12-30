@@ -2,6 +2,7 @@ package com.otopatronu.engine
 
 import com.otopatronu.data.BuyerOffer
 import com.otopatronu.data.CarInstance
+import com.otopatronu.data.DialogueBank
 import com.otopatronu.data.HiddenFlawType
 import com.otopatronu.data.MarketListing
 import com.otopatronu.data.PartCondition
@@ -34,6 +35,10 @@ data class NegotiationSession(
     val usedFlawKeys: Set<String> = emptySet(),
     val availableStrengths: List<StrengthArgument> = emptyList(),
     val usedStrengthKeys: Set<String> = emptySet(),
+    val askedQuestions: Set<String> = emptySet(),
+    val bluffUsed: Boolean = false,
+    val caughtLieCount: Int = 0,
+    val carSnapshot: CarInstance? = null,
     val history: List<NegotiationTurn> = emptyList()
 )
 
@@ -57,7 +62,8 @@ object NegotiationEngine {
             patience = listing.archetype.basePatience,
             maxPatience = listing.archetype.basePatience,
             availableFlaws = flaws,
-            history = listOf(NegotiationTurn(listing.sellerName, "İstediğim rakam belli, ciddi teklifin varsa konuşalım.", listing.askingPrice))
+            carSnapshot = listing.car,
+            history = listOf(NegotiationTurn(listing.sellerName, DialogueBank.buyGreeting(listing.archetype), listing.askingPrice))
         )
     }
 
@@ -87,9 +93,16 @@ object NegotiationEngine {
             maxPatience = offer.archetype.basePatience,
             hideFlawsOnSale = hideFlaws,
             availableStrengths = strengths,
-            history = listOf(NegotiationTurn(offer.buyerName, "Aracı inceledim, nakit teklifim masada.", offer.offerPrice))
+            carSnapshot = car,
+            history = listOf(NegotiationTurn(offer.buyerName, DialogueBank.sellGreeting(offer.archetype), offer.offerPrice))
         )
     }
+
+    fun askQuestion(session: NegotiationSession, questionKey: String): NegotiationSession =
+        NegotiationTactics.askQuestion(session, questionKey)
+
+    fun attemptBluff(session: NegotiationSession): NegotiationSession =
+        NegotiationTactics.attemptBluff(session)
 
     fun presentFlaw(session: NegotiationSession, flawKey: String): NegotiationSession {
         if (session.mode != NegotiationMode.BUY || session.status != NegotiationStatus.ACTIVE) return session
@@ -107,7 +120,7 @@ object NegotiationEngine {
             walkAwayPrice = newFloor,
             patience = (session.patience - 4).coerceAtLeast(5),
             usedFlawKeys = session.usedFlawKeys + flawKey,
-            history = session.history + turn
+            history = session.history + NegotiationTurn("Sen", "Ekspertizde ${flaw.label} çıktı, bunu fiyattan düşmeliyiz.", null) + turn
         )
     }
 
@@ -125,7 +138,7 @@ object NegotiationEngine {
             walkAwayPrice = newCeiling,
             patience = (session.patience - 3).coerceAtLeast(5),
             usedStrengthKeys = session.usedStrengthKeys + strengthKey,
-            history = session.history + turn
+            history = session.history + NegotiationTurn("Sen", "Aracın ${strength.label} avantajı var, emsallerinden üstün.", null) + turn
         )
     }
 

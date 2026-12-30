@@ -18,7 +18,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,36 +49,37 @@ fun TopHudBar(
     }
     val cashColor = if (save.cash < 0L) OtoColors.Crimson else OtoColors.Gold
 
-    Column(modifier = modifier.fillMaxWidth().background(OtoColors.Asphalt)) {
+    Column(modifier = modifier.fillMaxWidth().background(OtoColors.Surface)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            HudMetric(
+            HudPill(
                 icon = Icons.Outlined.AccountBalanceWallet,
                 value = MoneyFormat.tlCompact(save.cash),
-                tint = cashColor
+                tint = cashColor,
+                modifier = Modifier.weight(1.35f)
             )
-            HudDivider()
-            HudMetric(
-                icon = Icons.Outlined.StarOutline,
+            HudPill(
+                icon = Icons.Outlined.Star,
                 value = MoneyFormat.reputation(save.reputation),
-                tint = OtoColors.TextPrimary
+                tint = OtoColors.Amber,
+                modifier = Modifier.weight(0.85f)
             )
-            HudDivider()
-            HudMetric(
+            HudPill(
                 icon = Icons.Outlined.CalendarToday,
                 value = "G${save.day} ${save.season.label.take(3)}",
-                tint = OtoColors.TextSecondary
+                tint = OtoColors.Cyan,
+                modifier = Modifier.weight(1.05f)
             )
-            HudDivider()
-            HudMetric(
+            HudPill(
                 icon = Icons.Outlined.DirectionsCar,
                 value = capText,
-                tint = if (save.inventory.size >= save.tier.capacity) OtoColors.Amber else OtoColors.Emerald
+                tint = if (save.inventory.size >= save.tier.capacity) OtoColors.Crimson else OtoColors.Emerald,
+                modifier = Modifier.weight(0.85f)
             )
         }
         HorizontalDivider(thickness = 1.dp, color = OtoColors.Border)
@@ -87,7 +88,7 @@ fun TopHudBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(OtoColors.Elevated)
+                    .background(OtoColors.GoldDim.copy(alpha = 0.7f))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -99,52 +100,59 @@ fun TopHudBar(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = banner,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = OtoColors.TextPrimary, fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = OtoColors.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = "Kapat",
-                    tint = OtoColors.TextSecondary,
+                    tint = OtoColors.Gold,
                     modifier = Modifier
                         .size(18.dp)
                         .clickable { onDismissBanner() }
                 )
             }
-            HorizontalDivider(thickness = 1.dp, color = OtoColors.Border)
+            HorizontalDivider(thickness = 1.dp, color = OtoColors.Gold.copy(alpha = 0.35f))
         }
     }
 }
 
 @Composable
-private fun HudMetric(icon: ImageVector, value: String, tint: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun HudPill(
+    icon: ImageVector,
+    value: String,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .background(OtoColors.Asphalt, RoundedCornerShape(10.dp))
+            .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 7.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(13.dp)
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = value,
             style = tnumStyle(
-                MaterialTheme.typography.labelLarge.copy(
+                MaterialTheme.typography.labelMedium.copy(
                     color = tint,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
                 )
             ),
             maxLines = 1
         )
     }
-}
-
-@Composable
-private fun HudDivider() {
-    Box(
-        modifier = Modifier
-            .size(width = 1.dp, height = 14.dp)
-            .border(0.5.dp, OtoColors.Border)
-    )
 }

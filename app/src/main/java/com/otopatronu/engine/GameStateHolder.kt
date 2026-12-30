@@ -72,7 +72,7 @@ class GameStateHolder(private val database: GameDatabase) {
         if (state.cash < listing.car.inspectionFee) return showBanner("Ekspertiz için yeterli nakit yok.")
         val inspected = CarGenerator.inspectCar(listing.car)
         val updated = state.listings.map { if (it.id == listingId) it.copy(car = inspected) else it }
-        val note = if (inspected.hiddenFlaws.isNotEmpty()) "${inspected.hiddenFlaws.size} gizli kusur tespit edildi." else "Gizli kusur bulunmadı."
+        val note = if (inspected.hiddenFlaws.isNotEmpty()) "${inspected.hiddenFlaws.size} gizli kusur tespit edildi!" else "Gizli kusur bulunmadı, tertemiz."
         persistAndApply(state.copy(cash = state.cash - listing.car.inspectionFee, listings = updated), false, "Ekspertiz tamamlandı: $note")
     }
 
@@ -113,6 +113,8 @@ class GameStateHolder(private val database: GameDatabase) {
         completeSell(state, carUid, offer.id, offer.offerPrice, hideFlaws)
     }
 
+    fun askNegotiationQuestion(key: String) = _uiState.update { it.copy(activeNegotiation = it.activeNegotiation?.let { s -> NegotiationEngine.askQuestion(s, key) }) }
+    fun attemptNegotiationBluff() = updateNegotiation { NegotiationEngine.attemptBluff(it) }
     fun presentNegotiationFlaw(key: String) = _uiState.update { it.copy(activeNegotiation = it.activeNegotiation?.let { s -> NegotiationEngine.presentFlaw(s, key) }) }
     fun presentNegotiationStrength(key: String) = _uiState.update { it.copy(activeNegotiation = it.activeNegotiation?.let { s -> NegotiationEngine.presentStrength(s, key) }) }
     fun submitNegotiationOffer(amount: Long) = updateNegotiation { NegotiationEngine.submitOffer(it, amount) }

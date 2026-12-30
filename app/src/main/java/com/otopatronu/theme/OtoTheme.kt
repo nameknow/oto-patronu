@@ -14,21 +14,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object OtoColors {
-    val Asphalt = Color(0xFF0D1015)
-    val Surface = Color(0xFF151A22)
-    val Elevated = Color(0xFF1C232E)
-    val Border = Color(0xFF27303F)
-    val Gold = Color(0xFFE5A93C)
-    val GoldDim = Color(0xFF3A2F18)
+    val Asphalt = Color(0xFF090C12)
+    val Surface = Color(0xFF121722)
+    val Elevated = Color(0xFF1A2232)
+    val CardHighlight = Color(0xFF212C40)
+    val Border = Color(0xFF283449)
+    val Gold = Color(0xFFF5C518)
+    val GoldDim = Color(0xFF3D3110)
+    val Cyan = Color(0xFF38BDF8)
+    val CyanDim = Color(0xFF112A3A)
+    val Purple = Color(0xFFA855F7)
+    val PurpleDim = Color(0xFF2B1840)
     val Emerald = Color(0xFF22C55E)
-    val EmeraldDim = Color(0xFF132D1E)
+    val EmeraldDim = Color(0xFF102E1D)
     val Amber = Color(0xFFF59E0B)
-    val AmberDim = Color(0xFF332610)
-    val Crimson = Color(0xFFEF4444)
-    val CrimsonDim = Color(0xFF33181A)
-    val TextPrimary = Color(0xFFF1F5F9)
-    val TextSecondary = Color(0xFF94A3B8)
-    val TextMuted = Color(0xFF64748B)
+    val AmberDim = Color(0xFF38260E)
+    val Crimson = Color(0xFFF43F5E)
+    val CrimsonDim = Color(0xFF3B141E)
+    val PlateBlue = Color(0xFF1D4ED8)
+    val TextPrimary = Color(0xFFF8FAFC)
+    val TextSecondary = Color(0xFFA3B3C9)
+    val TextMuted = Color(0xFF6B7C95)
 }
 
 private val OtoDarkColorScheme = darkColorScheme(
@@ -36,7 +42,7 @@ private val OtoDarkColorScheme = darkColorScheme(
     onPrimary = OtoColors.Asphalt,
     secondary = OtoColors.Emerald,
     onSecondary = OtoColors.Asphalt,
-    tertiary = OtoColors.Amber,
+    tertiary = OtoColors.Cyan,
     background = OtoColors.Asphalt,
     onBackground = OtoColors.TextPrimary,
     surface = OtoColors.Surface,
@@ -49,39 +55,40 @@ private val OtoDarkColorScheme = darkColorScheme(
 )
 
 val OtoShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(12.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(22.dp)
 )
 
 val OtoTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.5).sp,
         color = OtoColors.TextPrimary
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.2).sp,
         color = OtoColors.TextPrimary
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
         color = OtoColors.TextPrimary
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
         color = OtoColors.TextPrimary
@@ -109,7 +116,7 @@ val OtoTypography = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.3.sp

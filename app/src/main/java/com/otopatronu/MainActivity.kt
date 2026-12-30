@@ -96,13 +96,13 @@ private fun OtoPatronuRoot(holder: GameStateHolder) {
                     holder::readAuctionBluff, holder::passAuction, holder::closeAuction
                 )
                 listing != null -> InspectionScreen(
-                    listing.car, "Satış Fiyatı", listing.askingPrice, true,
+                    listing.car, "İlan Fiyatı", listing.askingPrice, true,
                     "${listing.sellerName} (${listing.archetype.label})", holder::closeInspection,
                     { holder.performInspectionOnListing(listing.id) },
                     { holder.startBuyNegotiation(listing.id) }, { holder.buyListingInstant(listing.id) }
                 )
                 owned != null -> InspectionScreen(
-                    owned, "Piyasa Değeri",
+                    owned, "Tahmini Değer",
                     EconomyEngine.calculateFairMarketValue(owned, ui.save.season, ui.save.activeEvent, !owned.inspected),
                     false, null, holder::closeInspection, { holder.performInspectionOnOwned(owned.uid) }
                 )
@@ -126,7 +126,16 @@ private fun OtoPatronuRoot(holder: GameStateHolder) {
     }
 
     ui.activeNegotiation?.let {
-        NegotiationSheet(it, holder::presentNegotiationFlaw, holder::presentNegotiationStrength, holder::submitNegotiationOffer, holder::acceptCurrentNegotiation, holder::closeNegotiation)
+        NegotiationSheet(
+            session = it,
+            onAskQuestion = holder::askNegotiationQuestion,
+            onAttemptBluff = holder::attemptNegotiationBluff,
+            onPresentFlaw = holder::presentNegotiationFlaw,
+            onPresentStrength = holder::presentNegotiationStrength,
+            onSubmitOffer = holder::submitNegotiationOffer,
+            onAcceptCurrent = holder::acceptCurrentNegotiation,
+            onClose = holder::closeNegotiation
+        )
     }
     ui.sellingCarId?.let { id ->
         ui.save.inventory.firstOrNull { it.uid == id }?.let { car ->
